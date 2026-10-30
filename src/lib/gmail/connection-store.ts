@@ -1,10 +1,11 @@
-import { and, desc, eq, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import * as schema from "../../db/schema";
 import { TrackerError } from "../agents/tracker/errors";
 import type { GmailConnectionStatus, GmailConnectionStore } from "./connection";
 import { historyIdSchema } from "./push";
+import { describeGmailIssue, gmailReconnectCodes, isGmailReconnectRequired } from "./readiness";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 const { users, gmailMailboxes, gmailReceipts, gmailConnectionGuards, accountAccess } = schema;
@@ -58,9 +59,10 @@ export function createGmailConnectionStore(db: Database): GmailConnectionStore &
       return { connected, emailAddress: mailbox?.emailAddress ?? null, mode: mailbox?.syncMode ?? null, watchRegistered: connected && !mailbox?.resyncRequired && mailbox?.syncMode === "push" && !!mailbox.watchExpiresAt && mailbox.watchExpiresAt > new Date(), resyncRequired: mailbox?.resyncRequired ?? false, connectedAt: mailbox?.connectedAt.toISOString() ?? null, lastCheckedAt: mailbox?.lastCheckedAt?.toISOString() ?? null, watchExpiresAt: mailbox?.watchExpiresAt?.toISOString() ?? null, lastErrorCode: mailbox?.lastErrorCode ?? null, recentEvents: events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() })) };
     },
     async credentials(studentId) {
-      const [row] = await db.select({ token: users.gmailOauthRefreshToken, email: gmailMailboxes.emailAddress, resync: gmailMailboxes.resyncRequired, disabled: accountAccess.disabled }).from(users).innerJoin(gmailMailboxes, eq(gmailMailboxes.studentId, users.id)).leftJoin(accountAccess, eq(accountAccess.userId, users.id)).where(and(eq(users.id, studentId), eq(users.role, "student"))).limit(1);
+      const [row] = await db.select({ token: users.gmailOauthRefreshToken, email: gmailMailboxes.emailAddress, resync: gmailMailboxes.resyncRequired, lastErrorCode: gmailMailboxes.lastErrorCode, disabled: accountAccess.disabled }).from(users).innerJoin(gmailMailboxes, eq(gmailMailboxes.studentId, users.id)).leftJoin(accountAccess, eq(accountAccess.userId, users.id)).where(and(eq(users.id, studentId), eq(users.role, "student"))).limit(1);
       if (!row?.token || row.disabled) throw new TrackerError("GMAIL_NOT_CONNECTED", "Connect Gmail before checking new email.");
       if (row.resync) throw new TrackerError("GMAIL_RESYNC_REQUIRED", "Gmail history expired. Disconnect and reconnect to start from now.");
+      if (isGmailReconnectRequired(row.lastErrorCode)) throw new TrackerError(row.lastErrorCode!, describeGmailIssue(row.lastErrorCode!));
       return { encryptedRefreshToken: row.token, emailAddress: row.email };
     },
     async reservePoll(studentId) {
@@ -75,7 +77,7 @@ export function createGmailConnectionStore(db: Database): GmailConnectionStore &
     },
     async due(limit = 5) {
       z.number().int().min(1).max(20).parse(limit);
-      const rows = await db.select({ id: gmailMailboxes.studentId }).from(gmailMailboxes).innerJoin(users, eq(users.id, gmailMailboxes.studentId)).innerJoin(accountAccess, eq(accountAccess.userId, users.id)).where(and(eq(users.role, "student"), eq(accountAccess.disabled, false), eq(gmailMailboxes.resyncRequired, false), sql`${users.gmailOauthRefreshToken} is not null`, or(isNull(gmailMailboxes.nextPollAt), lte(gmailMailboxes.nextPollAt, new Date())))).orderBy(sql`${gmailMailboxes.nextPollAt} asc nulls first`).limit(limit);
+      const rows = await db.select({ id: gmailMailboxes.studentId }).from(gmailMailboxes).innerJoin(users, eq(users.id, gmailMailboxes.studentId)).innerJoin(accountAccess, eq(accountAccess.userId, users.id)).where(and(eq(users.role, "student"), eq(accountAccess.disabled, false), eq(gmailMailboxes.resyncRequired, false), or(isNull(gmailMailboxes.lastErrorCode), notInArray(gmailMailboxes.lastErrorCode, [...gmailReconnectCodes])), sql`${users.gmailOauthRefreshToken} is not null`, or(isNull(gmailMailboxes.nextPollAt), lte(gmailMailboxes.nextPollAt, new Date())))).orderBy(sql`${gmailMailboxes.nextPollAt} asc nulls first`).limit(limit);
       return rows.map((row) => row.id);
     },
   };

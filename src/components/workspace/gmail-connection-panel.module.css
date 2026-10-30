@@ -8,6 +8,7 @@
 .connected { display: flex; gap: .8rem; align-items: flex-start; padding: 1rem; border: 1px solid #c9d7ad; background: #eaf0df; border-radius: .75rem; margin-block: 1rem; overflow-wrap: anywhere; }
 .connected > svg { flex: 0 0 auto; margin-top: .1rem; }
 .connected p { font-size: .85rem; margin: .3rem 0 0; }
+.reconnect { border-color: #d4ac7a; background: #f6e6d9; }
 .actions { display: flex; gap: .75rem; flex-wrap: wrap; margin-block: 1.25rem; }
 .activity { border-top: 1px solid #d5d7ce; margin-top: 1.5rem; padding-top: 1.25rem; }
 .activity h3 { font-size: 1rem; }

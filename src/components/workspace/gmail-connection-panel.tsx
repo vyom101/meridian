@@ -2,20 +2,23 @@
 
 import { GmailInboxActivity } from "./gmail-inbox-activity";
 import { GmailStatusNotice } from "./gmail-status-notice";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Inbox, RefreshCw, ShieldCheck, Sparkles, Unplug } from "lucide-react";
 import type { GmailConnectionStatus } from "@/lib/gmail/connection";
-import { describeGmailTracking, describeGmailCheckResult, isGmailProgress } from "@/lib/gmail/readiness";
+import { describeGmailTracking, describeGmailCheckResult, isGmailProgress, isGmailReconnectRequired } from "@/lib/gmail/readiness";
 import styles from "./gmail-connection-panel.module.css";
 import type { GmailReviewSummary } from "@/lib/gmail/review-contracts";
 import type { GmailResolution,GmailResolutionApplication } from "@/lib/gmail/resolution-contracts";
 
 const endpoint = "/api/integrations/gmail";
+class GmailRequestError extends Error {
+  constructor(message:string,readonly code?:string){super(message);}
+}
 async function request(method = "GET", path = "", signal?: AbortSignal): Promise<GmailConnectionStatus> {
   const response = await fetch(endpoint + path, { method, credentials: "same-origin", cache: "no-store", signal });
   const value = await response.json();
-  if (!response.ok) throw new Error(value.error?.message ?? "Your inbox connection could not be loaded.");
+  if (!response.ok) throw new GmailRequestError(value.error?.message ?? "Your inbox connection could not be loaded.",value.error?.code);
   return value;
 }
 const consentMessages: Record<string, string> = {
@@ -41,6 +44,13 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
   const [reviewing,setReviewing]=useState(false);
   const busy = useRef(false);
   const latestEvents = useRef("");
+  const reconnectRequired=isGmailReconnectRequired(status?.lastErrorCode);
+  const showFailure=useCallback((failure:unknown,fallback:string)=>{
+    if(failure instanceof GmailRequestError&&isGmailReconnectRequired(failure.code)){
+      setStatus((current)=>current?{...current,lastErrorCode:failure.code}:current);
+      setError("");setMessage("");
+    }else setError(failure instanceof Error?failure.message:fallback);
+  },[]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -56,7 +66,7 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
   }, []);
 
   useEffect(() => {
-    if (!status?.connected || status.resyncRequired) return;
+    if (!status?.connected || status.resyncRequired || reconnectRequired) return;
     const controller = new AbortController();
     let stopped = false;
     const poll = async () => {
@@ -71,12 +81,12 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
         setError("");
         setMessage("");
       } catch (failure) {
-        if (!stopped) setError(failure instanceof Error ? failure.message : "Automatic inbox check failed. Retry shortly.");
+        if (!stopped) showFailure(failure,"Automatic inbox check failed. Retry shortly.");
       } finally { busy.current = false; }
     };
     const timer = window.setInterval(() => { void poll(); }, 60_000);
     return () => { stopped = true; controller.abort(); window.clearInterval(timer); };
-  }, [status?.connected, status?.resyncRequired, router]);
+  }, [status?.connected, status?.resyncRequired, reconnectRequired, router, showFailure]);
 
   async function sync() {
     if (busy.current) return;
@@ -86,7 +96,7 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
       setStatus(value); latestEvents.current = JSON.stringify(value.recentEvents);
       setMessage(!value.throttled&&isGmailProgress(value.lastErrorCode)?"":describeGmailCheckResult(value));
       router.refresh();
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "Gmail could not be checked."); }
+    } catch (failure) { showFailure(failure,"Gmail could not be checked."); }
     finally { busy.current = false; setPending(false); }
   }
   async function disconnect() {
@@ -131,11 +141,11 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
   return <section id="inbox-connection" className={`workspace-panel ${styles.panel}`} aria-labelledby="gmail-connection-heading">
     <div className="section-heading"><div><h2 id="gmail-connection-heading">Your inbox, keeping up</h2><p>Let recruitment emails keep your application stages current.</p></div><Inbox aria-hidden="true" /></div>
     {loading ? <p className="quiet-note" role="status">Loading your Gmail connection…</p> : status?.connected ? <>
-      <div className={styles.connected}><ShieldCheck aria-hidden="true" /><div><strong>{status.emailAddress}</strong><p>{describeGmailTracking(status)}{status.lastCheckedAt ? ` · Last completed check ${dateLabel(status.lastCheckedAt)}` : " · Waiting for the first completed check"}</p></div></div>
+      <div className={`${styles.connected}${reconnectRequired?` ${styles.reconnect}`:""}`}>{reconnectRequired?<Unplug aria-hidden="true"/>:<ShieldCheck aria-hidden="true" />}<div><strong>{status.emailAddress}</strong><p>{describeGmailTracking(status)}{status.lastCheckedAt ? ` · Last completed check ${dateLabel(status.lastCheckedAt)}` : " · Waiting for the first completed check"}</p></div></div>
       {status.resyncRequired && <p className="form-error" role="alert">Gmail’s saved history expired. Disconnect and reconnect to check new mail from that point onward. Older unprocessed mail will need manual review.</p>}
-      {!status.resyncRequired&&<GmailStatusNotice code={status.lastErrorCode}/>}
+      {!status.resyncRequired&&<GmailStatusNotice code={status.lastErrorCode} pending={pending}/>}
       <p className={styles.note}>Tracking starts when you connect. Save the real company and role in your applications so the agent can match an email confidently. Ambiguous messages are marked for review.</p>
-      <div className={styles.actions}><button className="primary-button" type="button" onClick={sync} disabled={pending || status.resyncRequired}><RefreshCw aria-hidden="true" />{pending ? "Working…" : "Check new email"}</button><button className="subtle-button" type="button" disabled={pending} onClick={disconnect}><Unplug aria-hidden="true" />Disconnect Gmail</button></div>
+      <div className={styles.actions}><button className="primary-button" type="button" onClick={sync} disabled={pending || status.resyncRequired || reconnectRequired}><RefreshCw aria-hidden="true" />{pending ? "Working…" : "Check new email"}</button><button className="subtle-button" type="button" disabled={pending} onClick={disconnect}><Unplug aria-hidden="true" />Disconnect Gmail</button></div>
     </> : <form action={`${endpoint}/connect`} method="post" className={styles.consent}>
       <p>With your permission, the agent reads new inbox messages and identifies application confirmations, assessments, interviews, offers and rejections.</p>
       <label className={styles.checkbox}><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required /><span>I agree to read-only Gmail access and AI analysis of new email text for application tracking.</span></label>

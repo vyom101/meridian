@@ -2,6 +2,8 @@
 
 Google sign-in and Gmail connection are separate. Signing in requests only identity scopes. The student dashboard's **Your inbox, keeping up** panel starts a distinct read-only Gmail consent flow and binds it to the current student and sign-in session. Both flows use the existing registered `<APP_URL>/api/auth/callback` URI.
 
+If Google expires or revokes Gmail permission, automatic checks pause and **Reconnect Gmail** renews consent while preserving the pending history cursor. Do not disconnect simply to renew authorization. See [authorization recovery and Google's seven-day testing limit](gmail-oauth-recovery.md). Expired Gmail history still requires the separate explicit resynchronization flow described below.
+
 ## Google setup
 
 Use the same Google Cloud project that owns the web OAuth client configured on the app.

@@ -346,6 +346,8 @@ The hosted application's populated lake is not a downloadable seed dataset in th
 
 Google login does not connect the inbox. Students separately consent to `gmail.readonly` from their dashboard. Enable the Gmail API in the same Google Cloud project and configure the encryption key before connecting.
 
+If Google expires or revokes that grant, checks pause and **Reconnect Gmail** renews consent without resetting pending tracking history. An external OAuth app left in Google's Testing mode receives Gmail refresh tokens that expire after seven days; production OAuth setup is separate from deploying this code. See [Gmail authorization recovery](docs/gmail-oauth-recovery.md).
+
 The tracker recognizes application confirmations, assessments, interviews, offers and rejections. Updates must match a known application and pass email-evidence checks. Ambiguous or unsupported messages become review items rather than invented applications or stages. Supported messages append deduplicated stage history.
 
 Connections start at the current mailbox history; historical email is not silently imported. The app excludes sent mail, drafts, spam, trash and attachments from classification and does not follow email links. Complete email bodies are not persisted by the app.

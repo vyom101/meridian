@@ -84,6 +84,15 @@ describe("Gmail token protection and transport", () => {
     const client = createGmailClient({ clientId: "client", clientSecret: "secret", fetchImpl: async () => call++ === 0 ? Response.json({ access_token: "token" }) : new Response("private diagnostics", { status }) });
     await expect((await client.open("refresh")).profileSnapshot()).rejects.toMatchObject({ code: status === 401 ? "GMAIL_AUTH_EXPIRED" : "GMAIL_RATE_LIMITED" });
   });
+  it("identifies Google's HTTP 400 invalid_grant as expired consent without leaking token diagnostics", async () => {
+    const client = createGmailClient({ clientId: "client", clientSecret: "secret", fetchImpl: async () => Response.json({ error: "invalid_grant", error_description: "Token has been expired or revoked: private-refresh-token" }, { status: 400 }) });
+    await expect(client.open("private-refresh-token")).rejects.toMatchObject({ code: "GMAIL_AUTH_EXPIRED", message: expect.stringMatching(/reconnect/i) });
+    await expect(client.open("private-refresh-token")).rejects.toMatchObject({ message: expect.not.stringContaining("private-refresh-token") });
+  });
+  it("keeps an unrecognized OAuth HTTP 400 failure distinct from expired consent", async () => {
+    const client = createGmailClient({ clientId: "client", clientSecret: "secret", fetchImpl: async () => Response.json({ error: "unknown_private_error", error_description: "private diagnostics" }, { status: 400 }) });
+    await expect(client.open("refresh")).rejects.toMatchObject({ code: "GMAIL_UNAVAILABLE", message: expect.not.stringContaining("private diagnostics") });
+  });
   it("fails rather than silently losing changes at a pagination limit", async () => {
     let call = 0;
     const client = createGmailClient({ clientId: "id", clientSecret: "secret", maxHistoryPages: 1, fetchImpl: async () => Response.json(call++ === 0 ? { access_token: "token" } : { nextPageToken: "more", historyId: "11" }) });

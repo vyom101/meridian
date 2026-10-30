@@ -9,7 +9,13 @@ export const gmailMessageSchema = z.strictObject({
   subject: z.string().max(2000), from: z.string().max(2000), body: z.string().max(30_000), labels: z.array(z.string().max(200)).max(100),
 });
 export type GmailMessage = z.infer<typeof gmailMessageSchema>;
-async function providerFailure(response: Response): Promise<TrackerError> {
+async function providerFailure(response: Response, oauth = false): Promise<TrackerError> {
+  if (oauth && response.status === 400) {
+    try {
+      const payload = z.object({ error: z.string().max(100) }).safeParse(await boundedJson(response, 32_768));
+      if (payload.success && payload.data.error === "invalid_grant") return new TrackerError("GMAIL_AUTH_EXPIRED", "Google access expired or was revoked. Reconnect Gmail to resume tracking.");
+    } catch { /* Only the stable OAuth error code is used; private diagnostics stay private. */ }
+  }
   if (response.status === 401) return new TrackerError("GMAIL_AUTH_EXPIRED", "Google access expired or was revoked. Reconnect Gmail.");
   if (response.status === 429) return new TrackerError("GMAIL_RATE_LIMITED", "Google's Gmail request limit was reached. Try again later.");
   if (response.status === 403) {
@@ -75,7 +81,7 @@ export function createGmailClient({ clientId, clientSecret, fetchImpl = fetch, m
     catch { throw new TrackerError("GMAIL_UNAVAILABLE", "The Gmail connection could not complete the request."); }
     if (response.status === 404 && expiredHistory) throw new TrackerError("GMAIL_HISTORY_EXPIRED", "The saved Gmail history expired. Explicit resynchronization is required.");
     if (response.status === 404 && allowMissing) return null;
-    if (!response.ok) throw await providerFailure(response);
+    if (!response.ok) throw await providerFailure(response, url === "https://oauth2.googleapis.com/token");
     return boundedJson(response, 3_000_000);
   }
   return {

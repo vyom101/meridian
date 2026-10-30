@@ -8,6 +8,7 @@ import { appendStageEvent, ensureApplicationWorkspace } from "../../application-
 import { TrackerError } from "./errors";
 import { trackerEventSchema, type TrackerResult } from "./schemas";
 import { reviewExplanations as aiReviewExplanations, reviewReasonSchema, type ReviewReason } from "../../gmail/review-contracts";
+import { describeGmailIssue, isGmailReconnectRequired } from "../../gmail/readiness";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 const { users, accountAccess, gmailMailboxes, gmailReceipts, applications, jobs, companies, jobSources } = schema;
@@ -28,8 +29,9 @@ export function createTrackerStore(db: Database) {
   const mailboxKey = (studentId: string, leaseId: string) => and(eq(gmailMailboxes.studentId, studentId), eq(gmailMailboxes.leaseId, leaseId), gt(gmailMailboxes.leaseUntil, new Date()));
   async function credentials(studentId: string) {
     z.uuid().parse(studentId);
-    const [row] = await db.select({ studentId: users.id, encryptedRefreshToken: users.gmailOauthRefreshToken, disabled: accountAccess.disabled }).from(users).innerJoin(accountAccess, eq(accountAccess.userId, users.id)).where(and(eq(users.id, studentId), eq(users.role, "student"))).limit(1);
+    const [row] = await db.select({ studentId: users.id, encryptedRefreshToken: users.gmailOauthRefreshToken, disabled: accountAccess.disabled, lastErrorCode: gmailMailboxes.lastErrorCode }).from(users).innerJoin(accountAccess, eq(accountAccess.userId, users.id)).leftJoin(gmailMailboxes, eq(gmailMailboxes.studentId, users.id)).where(and(eq(users.id, studentId), eq(users.role, "student"))).limit(1);
     if (!row?.encryptedRefreshToken || row.disabled) throw new TrackerError("GMAIL_NOT_CONNECTED", "The student must connect Gmail before tracking applications.");
+    if (isGmailReconnectRequired(row.lastErrorCode)) throw new TrackerError(row.lastErrorCode!, describeGmailIssue(row.lastErrorCode!));
     return { studentId: row.studentId, encryptedRefreshToken: row.encryptedRefreshToken };
   }
   return {
@@ -58,6 +60,7 @@ export function createTrackerStore(db: Database) {
         const [row] = await tx.select().from(gmailMailboxes).where(eq(gmailMailboxes.emailAddress, emailAddress.toLowerCase())).for("update");
         if (!row || BigInt(notificationHistoryId) <= BigInt(row.historyId)) return null;
         if (row.resyncRequired) throw new TrackerError("GMAIL_RESYNC_REQUIRED", "Gmail history requires explicit resynchronization.");
+        if (isGmailReconnectRequired(row.lastErrorCode)) throw new TrackerError(row.lastErrorCode!, describeGmailIssue(row.lastErrorCode!));
         if (row.leaseUntil && row.leaseUntil > new Date()) throw new TrackerError("GMAIL_BUSY", "The mailbox is currently being synchronized.");
         const [student] = await tx.select({ role: users.role, token: users.gmailOauthRefreshToken, disabled: accountAccess.disabled }).from(users).innerJoin(accountAccess, eq(accountAccess.userId, users.id)).where(eq(users.id, row.studentId));
         if (student?.role !== "student" || !student.token || student.disabled) throw new TrackerError("GMAIL_NOT_CONNECTED", "The mailbox is no longer connected to a student.");

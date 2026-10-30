@@ -1,5 +1,10 @@
 import type { GmailConnectionStatus } from "./connection";
 
+export const gmailReconnectCodes = ["GMAIL_AUTH_EXPIRED", "GMAIL_SCOPE_REQUIRED", "GMAIL_TOKEN_INVALID", "GMAIL_ACCOUNT_CHANGED"] as const;
+export function isGmailReconnectRequired(code: string | null | undefined) {
+  return gmailReconnectCodes.some((value) => value === code);
+}
+
 type Environment = Record<string, string | undefined>;
 const pushNames = ["GMAIL_PUBSUB_TOPIC", "GMAIL_PUBSUB_SUBSCRIPTION", "GMAIL_PUBSUB_AUDIENCE", "GMAIL_PUBSUB_SERVICE_ACCOUNT_EMAIL"] as const;
 
@@ -46,6 +51,7 @@ export function assessGmailReadiness(env: Environment) {
 export function describeGmailTracking(status: GmailConnectionStatus, now = new Date()) {
   if (!status.connected) return "Connect Gmail to start tracking new messages";
   if (status.resyncRequired) return "Reconnect Gmail to resume future-only tracking";
+  if (isGmailReconnectRequired(status.lastErrorCode)) return "Google permission is needed again; automatic inbox checks are paused";
   const expiry = status.watchExpiresAt ? Date.parse(status.watchExpiresAt) : NaN;
   if (status.mode === "push" && Number.isFinite(expiry) && expiry <= now.getTime()) return "Background connection needs renewal; checks continue every minute while this dashboard is open";
   if (status.mode === "push" && status.watchRegistered && expiry > now.getTime()) return "Background connection registered; dashboard checks continue every minute while open";
@@ -58,12 +64,14 @@ export function isGmailProgress(code:string|null|undefined) {
 }
 
 export function describeGmailCheckResult(status:GmailConnectionStatus) {
+  if(isGmailReconnectRequired(status.lastErrorCode))return describeGmailIssue(status.lastErrorCode!);
   if(status.throttled)return "A recent check is still within the waiting interval. The next automatic check runs in about a minute while this dashboard is open.";
   if(status.syncPending||isGmailProgress(status.lastErrorCode))return describeGmailIssue(status.lastErrorCode??"GMAIL_BATCH_PENDING");
   return "Inbox check complete. Matching application changes appear below and in your application history.";
 }
 
 export function describeGmailIssue(code: string) {
+  if (isGmailReconnectRequired(code)) return "Google access expired, was revoked or no longer has the required permission. Reconnect Gmail below to resume tracking. Your saved applications and tracking history are kept.";
   if (code === "GMAIL_WATCH_UNAVAILABLE") return "Background notifications need administrator setup. Dashboard checks remain available.";
   if (code === "GMAIL_BATCH_PENDING") return "Catching up with your inbox in small batches. Some emails have been checked; more remain. Keep this dashboard open to continue automatically every minute.";
   if (code === "GMAIL_BUSY") return "A Gmail check is already running. Keep this dashboard open; the next automatic check will continue when it finishes.";

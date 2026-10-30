@@ -74,6 +74,23 @@ describe("persistent student Gmail consent", () => {
     await expect(store.credentials(id)).rejects.toMatchObject({ code: "GMAIL_NOT_CONNECTED" });
   });
 
+  it.each(["GMAIL_AUTH_EXPIRED", "GMAIL_SCOPE_REQUIRED", "GMAIL_TOKEN_INVALID", "GMAIL_ACCOUNT_CHANGED"])("pauses %s until fresh consent without losing pending history", async (code) => {
+    await connect();
+    await store.failed(id, code);
+    expect(await store.due()).toEqual([]);
+    await expect(store.credentials(id)).rejects.toMatchObject({ code });
+    await expect(tracker.credentials(id)).rejects.toMatchObject({ code });
+    await expect(tracker.claimMailbox("student@example.com", "110")).rejects.toMatchObject({ code });
+    expect((await pg.query("SELECT history_id FROM agent_runtime.gmail_mailboxes WHERE student_id=$1", [id])).rows).toEqual([{ history_id: "100" }]);
+    expect((await pg.query("SELECT gmail_oauth_refresh_token FROM users WHERE id=$1", [id])).rows).toEqual([{ gmail_oauth_refresh_token: "encrypted-envelope" }]);
+    expect((await pg.query<{ n: number }>("SELECT count(*)::int AS n FROM agent_runtime.gmail_receipts")).rows[0].n).toBe(0);
+    await connect("200");
+    expect(await store.status(id)).toMatchObject({ connected: true, lastErrorCode: null });
+    expect(await store.due()).toEqual([id]);
+    expect((await pg.query("SELECT history_id FROM agent_runtime.gmail_mailboxes WHERE student_id=$1", [id])).rows).toEqual([{ history_id: "100" }]);
+    expect(await store.credentials(id)).toMatchObject({ encryptedRefreshToken: "encrypted-envelope" });
+  });
+
   it("refuses a foreign mailbox or company role without storing its token", async () => {
     await expect(store.connect({ studentId: id, emailAddress: "foreign@example.com", historyId: "100", encryptedRefreshToken: "foreign", connectionVersion: await store.prepareConsent(id) })).rejects.toMatchObject({ code: "GMAIL_ACCOUNT_CHANGED" });
     await expect(store.connect({ studentId: other, emailAddress: "company@example.com", historyId: "100", encryptedRefreshToken: "foreign", connectionVersion: 1 })).rejects.toMatchObject({ code: "GMAIL_ACCOUNT_CHANGED" });
