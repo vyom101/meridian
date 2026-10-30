@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Next Move application capture</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <header><span class="brand">NEXT MOVE</span><p>Record an application you already submitted.</p></header>
+  <p id="status" role="status" aria-live="polite"></p><p id="error" role="alert" hidden></p>
+  <section id="pairing"><h1>Connect your browser</h1><p>Sign in as a student in Next Move. Copy this extension ID into Browser connections, create a code, then paste the code below.</p>
+    <label>Extension ID<input id="extension-id" readonly></label><button id="copy-id" class="secondary" type="button">Copy extension ID</button>
+    <form id="pair-form"><label>One-time pairing code<input id="pair-code" required autocomplete="off" spellcheck="false" minlength="43" maxlength="43"></label><button type="submit">Pair with my workspace</button></form>
+  </section>
+  <section id="connected" hidden><h1>Review before recording</h1><p id="connection"></p><p>Open a submitted application in Greenhouse, Lever or Ashby, then read this page. Other public employer pages support manual review.</p><button id="inspect" type="button">Read this application page</button>
+    <form id="capture-form" hidden><p id="evidence" class="notice"></p>
+      <label>Employer<input id="company" required minlength="2" maxlength="200"></label><label>Role title<input id="title" required minlength="2" maxlength="200"></label>
+      <label>Original job URL<input id="source-url" type="url" required maxlength="2000"></label>
+      <label>Actual job description<textarea id="description" rows="5" maxlength="20000"></textarea><small>Leave blank only if this URL matches a role already saved in your workspace. Otherwise paste the real job description. Do not paste personal application answers.</small></label>
+      <label class="check"><input id="reviewed" type="checkbox" required><span>I reviewed these details and have already submitted this application. I saw a submission confirmation.</span></label>
+      <button id="record" type="submit">Record my submitted application</button>
+    </form>
+    <footer><a id="workspace" target="_blank" rel="noopener noreferrer">Open my workspace</a><button id="forget" class="secondary" type="button">Forget local connection</button><small>Revoke access in your workspace to invalidate the server token immediately.</small></footer>
+  </section>
+  <p class="privacy">Only employer, role, public job URL and the reviewed job description are saved. This extension never submits applications, reads form answers or watches browsing history.</p>
+  <script type="module" src="popup.js"></script>
+</body></html>

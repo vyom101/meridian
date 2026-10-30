@@ -1,0 +1,32 @@
+.panel { margin-block: 1.5rem; padding: clamp(1.25rem, 3vw, 2rem); scroll-margin-top: 8rem; }
+.consent { display: grid; gap: 1.2rem; max-width: 58rem; }
+.consent p, .note, .privacy, .connected p, .activity p { color: var(--muted-foreground, #65695e); line-height: 1.7; }
+.checkbox { display: flex; align-items: flex-start; gap: .75rem; line-height: 1.6; cursor: pointer; }
+.checkbox input { margin-top: .3rem; width: 1.1rem; height: 1.1rem; accent-color: #22251f; flex: 0 0 auto; }
+.consent button { justify-self: start; }
+.privacy { font-size: .8rem; margin-top: 1.3rem; max-width: 64rem; }
+.connected { display: flex; gap: .8rem; align-items: flex-start; padding: 1rem; border: 1px solid #c9d7ad; background: #eaf0df; border-radius: .75rem; margin-block: 1rem; overflow-wrap: anywhere; }
+.connected > svg { flex: 0 0 auto; margin-top: .1rem; }
+.connected p { font-size: .85rem; margin: .3rem 0 0; }
+.actions { display: flex; gap: .75rem; flex-wrap: wrap; margin-block: 1.25rem; }
+.activity { border-top: 1px solid #d5d7ce; margin-top: 1.5rem; padding-top: 1.25rem; }
+.activity h3 { font-size: 1rem; }
+.activity ul { padding: 0; list-style: none; }
+.activity li { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; justify-content: space-between; padding-block: 1rem; border-bottom: 1px solid #e1e2da; }
+.activity p { font-size: .8rem; margin: .35rem 0 0; }
+.activity a { font-size: .85rem; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; flex: 0 0 auto; }
+.activity li > div:first-child { flex: 1; min-width: min(100%, 18rem); overflow-wrap: anywhere; }
+.eventActions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: .75rem 1rem; }
+.progress { color: #263a4c; background: var(--cool-card, #dce7f3); border-inline-start: 3px solid #58758d; padding: .85rem 1rem; margin-block: 1rem; border-radius: .4rem; font-size: .85rem; line-height: 1.7; }
+.review { border: 1px solid #b9c9d7; background: #edf3f8; border-radius: .75rem; padding: 1.1rem; margin-top: 1.5rem; }
+.review h3 { margin: 0 0 .6rem; font-size: 1rem; }
+.review p { font-size: .85rem; line-height: 1.7; max-width: 65rem; margin-block: .7rem; }
+.resolution { flex: 0 0 100%; min-width: 0; }
+.resolution > summary { width: fit-content; }
+.resolution[open] { padding: 1rem; border: 1px solid #b9c9d7; background: #edf3f8; border-radius: .75rem; }
+.resolution form { margin-top: 1rem; max-width: 48rem; }
+.resolution fieldset { display: grid; gap: .65rem; border: 0; padding: 0; margin: 1rem 0 0; min-width: 0; }
+.resolution :is(select, textarea) { width: 100%; max-width: 100%; box-sizing: border-box; border: 1px solid #929caa; border-radius: .3rem; background: #fff; color: #22251f; padding: .65rem; font: inherit; }
+.resolution textarea { resize: vertical; }
+.resolution button { justify-self: start; }
+@media (max-width: 600px) { .activity li { align-items: flex-start; flex-direction: column; } .actions > button { width: 100%; } }

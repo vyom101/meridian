@@ -1,0 +1,15 @@
+# Voice transcription
+
+The live Voice button opens a disclosure before requesting microphone access. Record starts local MediaRecorder capture. Stop (or the 60-second timer) releases the microphone and holds the recording in memory. Transcribe explicitly uploads that recording to `/api/dashboard/voice`; Cancel discards it. Closing the dialog, changing dashboard roles or leaving the page aborts capture/upload and prevents late transcripts from changing a draft.
+
+The server requires the current workspace session, the configured app origin and the `x-audio-consent: groq` header. It accepts bounded WebM, Ogg, MP4 or WAV recordings, checks their file signatures, and rejects uploads over 1 MiB. The Groq key stays server-only. All three dashboard roles use the same endpoint; browser-supplied account IDs are not accepted.
+
+`GROQ_API_KEY` configures the fixed `whisper-large-v3-turbo` transcription destination independently of the chat provider. No automatic retry or paid/provider fallback is used. Groq's free allowance depends on the account; changing the app does not upgrade its plan. Pricing and formats are described in the [official Groq speech-to-text documentation](https://console.groq.com/docs/speech-to-text). Audio is sent to Groq, so its data policies apply. This app does not persist recordings or transcript responses, and returns `Cache-Control: no-store`.
+
+There are 20 upload attempts per account per hour in each server process, a 15-second upload timeout and a 30-second provider timeout. The process-local budget resets on restart and is not a shared multi-instance limit. A deployment with multiple workers should replace this injectable limiter with a shared counter before relying on it for a global spending cap. Provider quota failures are shown without retrying.
+
+Successful transcription inserts editable text into the command box and never sends an agent command automatically. A transcript that would exceed the 2,000-character command limit is rejected without changing the existing draft. Browser dictation remains available as a separate option. It may fail in Brave because the browser exposes a recognition API without a working recognition service; that does not affect MediaRecorder/Groq transcription.
+
+Tests cover explicit recording/upload, time limits, stream cleanup, cancellation, late results, request validation, per-account budgets and the fixed Groq HTTP request. Hardware permission prompts and live microphone transcription still require a browser check on the user's device.
+
+If the UI reports “The speech connection was interrupted,” it is running browser dictation, not this recorder. Confirm the exact origin and release: the live primary Voice button opens “Say your next move” before capture. An older deployment returned 404 for `/api/dashboard/voice`; the released endpoint returns GET 405 and unsigned POST 401. Local source changes do not update the hosted deployment. Sample dashboards and the explicitly chosen browser-dictation option still use the browser's recognition service.

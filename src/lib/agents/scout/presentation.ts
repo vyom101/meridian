@@ -1,0 +1,55 @@
+import type { DashboardCommandItem, DashboardCommandResult } from "../../dashboard/types";
+import type { CombinedScoutResult } from "./combined-schemas";
+import type { ScoutCard } from "./schemas";
+import type { UnverifiedScoutLead } from "./unverified";
+
+export function scoutUnverifiedItems(leads: UnverifiedScoutLead[] = []): DashboardCommandItem[] {
+  return leads.map((lead) => ({ id: lead.id, title: lead.title, subtitle: "Public web result · Not verified",
+    detail: `${lead.reason}${lead.excerpt ? ` ${lead.excerpt}` : ""}`, badge: "Unverified web lead", matchStatus: "needs_review",
+    href: lead.source_url, sources: [{ url: lead.source_url, title: lead.title }] }));
+}
+
+export function scoutResultSources(card: ScoutCard) {
+  return [...(card.company_provenance ?? []), ...(card.contact_provenance ?? [])]
+    .filter((entry, index, all) => all.findIndex((other) => other.source_url === entry.source_url) === index)
+    .slice(0, 6).map((entry) => ({ url: entry.source_url, title: "Public evidence", quote: entry.quote.slice(0, 1000) }));
+}
+export function scoutCompanyItem(card: ScoutCard, reasons: string[] = []): DashboardCommandItem {
+  return { id: `company:${card.company_id}`, title: card.company_name, subtitle: card.company_domain ?? "Saved company",
+    detail: `${card.match_context ?? `${card.company_location ?? "Company location unconfirmed"} · ${card.work_policy ?? "Work policy unconfirmed"}`} · ${card.headcount_range ?? "Size unconfirmed"}${reasons.length ? ` · ${reasons.join(" ")}` : ""}`,
+    badge: reasons.length ? "Needs review · not an exact match" : "Verified company match", recordKind: "company", matchStatus: reasons.length ? "needs_review" : "exact",
+    ...(card.company_domain ? { href: `https://${card.company_domain}` } : {}), sources: scoutResultSources(card),
+  };
+}
+export function scoutContactItem(card: ScoutCard, alumni = false): DashboardCommandItem {
+  return {
+    id: `${alumni ? "alumni" : "contact"}:${card.company_id}:${card.contact_id}`,
+    title: card.contact_name ?? card.company_name, subtitle: `${card.title ?? "Contact"} · ${card.company_name}`,
+    detail: alumni ? `${card.person_location ?? "Person location not published"} · Alumni: ${card.alumni_college_name ?? "College unknown"}` : `${card.headcount_range ?? "Size unknown"} · ${card.work_policy ?? "Work policy unknown"} · ${card.person_location ?? card.company_location ?? "Location unknown"}${card.is_alumni ? ` · Alumni: ${card.alumni_college_name ?? "College unknown"}` : " · No alumni relationship evidenced"}`,
+    badge: alumni ? "Sourced alumni" : card.action?.type === "email" ? "Published work email" : "LinkedIn contact",
+    recordKind: alumni ? "alumni" : "contact", matchStatus: "exact", ...(card.action ? { href: card.action.url } : {}), sources: scoutResultSources(card),
+  };
+}
+export function formatCombinedScoutResult(found: CombinedScoutResult): DashboardCommandResult {
+  const items: DashboardCommandItem[] = [
+    ...found.jobs.map(({ job, company, contacts }): DashboardCommandItem => ({
+      id: job.id, title: job.title, subtitle: job.companyName,
+      detail: `${job.location ?? "Location unknown"} · ${job.workPolicy ?? "Work policy unknown"} · ${company.headcount_range ?? "Size unknown"}${contacts.length ? ` · Contact: ${contacts.map((card) => card.contact_name).join(", ")}` : ""}`,
+      badge: "Job match", recordKind: "job", matchStatus: "exact", href: job.applyUrl,
+      sources: [{ url: job.sourceUrl, title: job.source }, ...scoutResultSources(company)].slice(0, 6),
+    })),
+    ...found.contacts.map((card) => scoutContactItem(card)), ...found.alumni.map((card) => scoutContactItem(card, true)),
+    ...found.uncertain.map(({ job, company, reasons }, index): DashboardCommandItem => ({
+      id: job?.id ?? `review:${company?.company_id ?? index}`, title: job?.title ?? company?.company_name ?? "Saved related record",
+      subtitle: job?.companyName ?? company?.company_name ?? "Unverified criteria", detail: reasons.join(" "),
+      badge: "Needs review · not an exact match", recordKind: job ? "job" : "company", matchStatus: "needs_review",
+      ...(job ? { href: job.applyUrl } : {}), sources: [...(job ? [{ url: job.sourceUrl, title: job.source }] : []), ...(company ? scoutResultSources(company) : [])].slice(0, 6),
+    })),
+    ...scoutUnverifiedItems(found.unverified_leads),
+  ];
+  return {
+    kind: "discovery", title: "Jobs, contacts and alumni", mode: "live",
+    message: `${found.jobs.length} exact job matches, ${found.contacts.length} sourced company contacts and ${found.alumni.length} alumni matches. ${found.uncertain.length ? `${found.uncertain.length} related records need review and are shown separately. ` : ""}${found.unverified_leads?.length ? `${found.unverified_leads.length} unverified web leads are also shown with source links. ` : ""}${found.reasons.join(" ")}${found.reasons.length ? " " : ""}Verified matches come from saved records; unverified web leads need your review. Discovery is bounded and cannot establish every opening on the web.`,
+    items: items.slice(0, 60),
+  };
+}

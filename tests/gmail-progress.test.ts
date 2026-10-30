@@ -1,0 +1,31 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe,expect,it } from "vitest";
+import { GmailStatusNotice } from "../src/components/workspace/gmail-status-notice";
+import { describeGmailCheckResult,describeGmailIssue,isGmailProgress } from "../src/lib/gmail/readiness";
+import type { GmailConnectionStatus } from "../src/lib/gmail/connection";
+
+const status:GmailConnectionStatus={connected:true,emailAddress:"student@example.com",mode:"poll",resyncRequired:false,recentEvents:[]};
+describe("Gmail progress is distinct from a failure",()=>{
+  it.each(["GMAIL_BATCH_PENDING","GMAIL_BUSY","GMAIL_HISTORY_PENDING"])("renders %s as progress without the error style",(code)=>{
+    const html=renderToStaticMarkup(createElement(GmailStatusNotice,{code}));
+    expect(isGmailProgress(code)).toBe(true);
+    expect(html).toContain('role="status"');expect(html).not.toContain("form-error");
+    expect(html).not.toMatch(/reconnect|failed/i);
+  });
+  it("distinguishes catching up, another active check and waiting for Google",()=>{
+    expect(describeGmailIssue("GMAIL_BATCH_PENDING")).toMatch(/catching up.*minute/i);
+    expect(describeGmailIssue("GMAIL_BUSY")).toMatch(/already running/i);
+    expect(describeGmailIssue("GMAIL_HISTORY_PENDING")).toMatch(/waiting for Google/i);
+  });
+  it("does not claim completion when a manual check is throttled or unfinished",()=>{
+    expect(describeGmailCheckResult({...status,throttled:true})).not.toMatch(/complete/i);
+    expect(describeGmailCheckResult({...status,syncPending:true,lastErrorCode:"GMAIL_BATCH_PENDING"})).not.toMatch(/complete/i);
+    expect(describeGmailCheckResult(status)).toMatch(/check complete/i);
+  });
+  it("continues to render real failures as errors",()=>{
+    const html=renderToStaticMarkup(createElement(GmailStatusNotice,{code:"TRACKER_RATE_LIMITED"}));
+    expect(isGmailProgress("TRACKER_RATE_LIMITED")).toBe(false);
+    expect(html).toContain("form-error");expect(html).toContain("AI classification limit");
+  });
+});

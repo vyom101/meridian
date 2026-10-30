@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Next Move — Reviewed Application Capture",
+  "version": "1.0.0",
+  "description": "Review and record applications you have already submitted. Pair with your own Next Move student workspace.",
+  "minimum_chrome_version": "102",
+  "permissions": ["activeTab", "storage", "scripting"],
+  "optional_host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
+  "action": { "default_popup": "popup.html", "default_title": "Record a submitted application" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
+}

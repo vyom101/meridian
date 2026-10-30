@@ -1,0 +1,157 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowUpRight, Search } from "lucide-react";
+import type { DashboardJob } from "@/lib/dashboard/types";
+import type { JobMatch, MatchingLevel } from "@/lib/matching/types";
+import type { AskAssistant } from "@/components/dashboard/shared";
+import { SaveJobButton } from "./application-controls";
+import styles from "./job-explorer.module.css";
+
+type SearchJob = Pick<DashboardJob, "id" | "title" | "companyName" | "location" | "workPolicy" | "description" | "keywords" | "applyUrl" | "sourceUrl" | "source" | "lastVerifiedAt" | "isOpen" | "needsRecheck"> & { match?: JobMatch };
+type Filters = { query: string; location: string; level: MatchingLevel; showIneligible: boolean };
+type Attempt = { filters: Filters; refresh: boolean };
+const levelLabels = { internship: "Internship", entry_level: "Entry level", experienced: "Experienced", unknown: "Level not stated" };
+const eligibilityLabels = { meets_checked: "Checked criteria met", does_not_meet: "Required criterion unmet", needs_review: "Criteria need review" };
+
+export function JobExplorer({ initialJobs, savedJobIds, onAsk }: { initialJobs: DashboardJob[]; savedJobIds: string[]; onAsk: AskAssistant }) {
+  const [searchedJobs, setJobs] = useState<SearchJob[] | null>(null);
+  const jobs: SearchJob[] = searchedJobs ?? initialJobs.filter((job) => job.match?.level !== "experienced" && job.match?.eligibility !== "does_not_meet");
+  const [filters, setFilters] = useState<Filters>({ query: "", location: "", level: "student", showIneligible: false });
+  const [pending, setPending] = useState<"refresh" | "matches" | null>(null);
+  const [error, setError] = useState("");
+  const [notes, setNotes] = useState<string[]>([]);
+  const [searched, setSearched] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [scope, setScope] = useState<{ scanned: number; limited: boolean } | null>(null);
+  const active = useRef<{ sequence: number; controller: AbortController | null }>({ sequence: 0, controller: null });
+  const [lastAttempt, setLastAttempt] = useState<Attempt | null>(null);
+  useEffect(() => () => { active.current.sequence++; active.current.controller?.abort(); }, []);
+
+  async function loadMatches(value: Filters, refresh: boolean) {
+    active.current.controller?.abort();
+    const controller = new AbortController();
+    const sequence = ++active.current.sequence;
+    active.current.controller = controller;
+    const current = () => sequence === active.current.sequence && !controller.signal.aborted;
+    const next = { ...value, query: value.query.trim(), location: value.location.trim() };
+    setLastAttempt({ filters: next, refresh });
+    setPending(refresh ? "refresh" : "matches"); setError(""); setStale(true);
+    if (refresh) setNotes([]);
+    try {
+      if (refresh) {
+        const response = await fetch("/api/jobs/refresh", { method: "POST", credentials: "same-origin", signal: controller.signal,
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: next.query, location: next.location }) });
+        const data = await response.json();
+        if (!current()) return;
+        setNotes(Array.isArray(data.errors) ? data.errors.filter((note: unknown): note is string => typeof note === "string") : []);
+        if (!response.ok || !Array.isArray(data.jobs)) throw new Error(responseError(data, "Job discovery could not finish. Please retry."));
+        setLastAttempt({ filters: next, refresh: false });
+        setPending("matches");
+      }
+      const params = new URLSearchParams({ q: next.query, location: next.location, level: next.level, showIneligible: String(next.showIneligible) });
+      const response = await fetch(`/api/jobs/matches?${params}`, { credentials: "same-origin", cache: "no-store", signal: controller.signal });
+      const data = await response.json();
+      if (!current()) return;
+      if (!response.ok || !Array.isArray(data.jobs)) throw new Error(responseError(data, "Saved matches could not be loaded. Please retry."));
+      setJobs(data.jobs); setSearched(true); setStale(false);
+      setScope({ scanned: typeof data.scanned === "number" ? data.scanned : 0, limited: data.limited === true });
+    } catch (failure) {
+      if (current()) setError(failure instanceof Error ? failure.message : "Matches could not be loaded. Please retry.");
+    } finally {
+      if (current()) { setPending(null); active.current.controller = null; }
+    }
+  }
+
+  function editSearch(field: "query" | "location", value: string) {
+    active.current.sequence++; active.current.controller?.abort(); active.current.controller = null;
+    setPending(null); setError(""); setStale(true); setLastAttempt(null);
+    setFilters((previous) => ({ ...previous, [field]: value }));
+  }
+  function changeMatchFilters(next: Filters) { setFilters(next); void loadMatches(next, false); }
+  function search(event: FormEvent<HTMLFormElement>) { event.preventDefault(); void loadMatches(filters, true); }
+  function refreshListing(job: SearchJob) {
+    const next = { ...filters, query: job.title.slice(0, 200), location: (job.location ?? "").slice(0, 120) };
+    setFilters(next);
+    void loadMatches(next, true);
+  }
+
+  return <div className={`job-explorer ${styles.explorer}`}>
+    <form onSubmit={search} className="job-search-form" aria-busy={pending !== null}>
+      <label>Role or skill<input name="query" maxLength={200} value={filters.query} onChange={(event) => editSearch("query", event.target.value)} placeholder="Frontend developer, React, data…" /></label>
+      <label>Location<input name="location" maxLength={120} value={filters.location} onChange={(event) => editSearch("location", event.target.value)} placeholder="Mumbai, Bengaluru, remote…" /></label>
+      <button type="submit" className="primary-button" disabled={pending === "refresh"}><Search aria-hidden="true" />{pending === "refresh" ? "Finding openings…" : "Find real openings"}</button>
+    </form>
+    <div className={styles.filters}>
+      <label className={styles.level}>Career level<select value={filters.level} onChange={(event) => changeMatchFilters({ ...filters, level: event.target.value as MatchingLevel })} aria-describedby="matching-filter-help">
+        <option value="student">Student friendly</option><option value="internship">Internships</option><option value="entry_level">Entry level</option><option value="all">All levels</option>
+      </select></label>
+      <label className={styles.toggle}><input type="checkbox" checked={filters.showIneligible} onChange={(event) => changeMatchFilters({ ...filters, showIneligible: event.target.checked })} />Include unmet required criteria</label>
+      <button type="button" className="subtle-button" onClick={() => void loadMatches(filters, false)} disabled={pending === "matches"}>{pending === "matches" ? "Checking saved matches…" : "Update saved matches"}</button>
+    </div>
+    <p id="matching-filter-help" className={styles.help}>Student friendly includes internships, entry-level roles and openings without a stated level. Unknown criteria stay visible. Filters check saved openings; Find real openings also searches configured providers.</p>
+    {error && <div className={styles.error} role="alert"><p>{error}</p>{lastAttempt && <button type="button" className="text-action" onClick={() => void loadMatches(lastAttempt.filters, lastAttempt.refresh)}>Retry {lastAttempt.refresh ? "discovery" : "saved matches"}<ArrowUpRight aria-hidden="true" /></button>}</div>}
+    {notes.length > 0 && <div className="form-notice" role="status">{notes.map((note, index) => <p key={index}>{note}</p>)}</div>}
+    <p className={styles.resultStatus} role="status" aria-live="polite">{pending ? (pending === "refresh" ? "Finding and saving current openings. " : "Checking your saved profile against the catalog. ") : ""}
+      {stale ? (jobs.length ? "Previous results remain below; update matches for the current filters." : "Update matches for the current filters.")
+        : searched ? `${jobs.length} ${jobs.length === 1 ? "opening" : "openings"} from ${scope?.scanned ?? 0} saved candidates checked.` : "Matches use your saved profile and cached GitHub evidence."}
+      {scope?.limited && !stale && " Scan capped at 100 saved openings; narrow the role or location to explore another set."}
+    </p>
+    <div className="opportunity-grid" aria-busy={pending !== null}>{jobs.map((job) => {
+      const href = safeApplyUrl(job.applyUrl ?? job.sourceUrl);
+      return <article className="opportunity" key={job.id}>
+        <div className="opportunity-company"><div><span>{job.companyName}</span><small>{job.source ?? "Saved role"}</small></div></div>
+        <h3>{job.title}</h3><p className="job-location">{[job.location, job.workPolicy].filter(Boolean).join(" · ") || "Location not stated"}</p>
+        {job.needsRecheck && <p className={styles.unchecked}><strong>Needs recheck.</strong> This saved listing has not been verified in the last 24 hours. Tailor your CV using the saved job description. Check the original listing or refresh this search for current openings.</p>}
+        {job.match ? <MatchExplanation match={job.match} /> : <p className={styles.unchecked}>Personal match not checked. Update saved matches to compare your evidence.</p>}
+        {job.keywords.length > 0 && <div className="skill-list">{job.keywords.slice(0, 5).map((skill) => <span key={skill}>{skill}</span>)}</div>}
+        {job.lastVerifiedAt && <p className="job-source-note">Last checked {new Date(job.lastVerifiedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}</p>}
+        <details className="job-details"><summary>Read job description<ArrowUpRight aria-hidden="true" /></summary><div><p>{job.description}</p></div></details>
+        <div className="job-live-actions">
+          {job.needsRecheck ? <button className="subtle-button" type="button" disabled={pending !== null} onClick={() => refreshListing(job)}>Refresh this search</button> : <SaveJobButton jobId={job.id} saved={savedJobIds.includes(job.id)} />}
+          <button className="text-action" type="button" onClick={() => onAsk("Tailor my CV for " + job.title, job.id)}>Tailor my CV<ArrowUpRight aria-hidden="true" /></button>
+          {href && <a href={href} className="text-action" target="_blank" rel="noopener noreferrer">{job.needsRecheck ? "Check original listing" : "Open application page"}<ArrowUpRight aria-hidden="true" /></a>}
+        </div>
+        {href && <p className="form-help">After you submit the application, update the stage in your tracker.</p>}
+      </article>;
+    })}</div>
+    {!jobs.length && !pending && <div className="workspace-empty"><h3>{searched && !stale ? "No saved openings match these filters" : "Find your first opening"}</h3><p>{searched && !stale ? "Broaden the role or location, choose all levels, or include unmet criteria. Find real openings can refresh the saved catalog." : "Search by role and location, or update saved matches to check the catalog. You can also add an application you found elsewhere."}</p></div>}
+  </div>;
+}
+
+function MatchExplanation({ match }: { match: JobMatch }) {
+  return <div className={styles.match}>
+    <p className={styles.matchLine}><span>{levelLabels[match.level]}</span><strong>{eligibilityLabels[match.eligibility]}</strong></p>
+    <details className={styles.evidence}>
+      <summary>Why this match <span>Fit ordering {match.fitScore}/100</span></summary>
+      <div className={styles.explanation}>
+        <p>Saved evidence for {match.matchedSkills.length} skills; {match.missingSkills.length} without saved evidence.</p>
+        {match.matchedSkills.length > 0 && <><h4>Skill evidence</h4><ul className={styles.skills}>{match.matchedSkills.map(({ skill, sources }) => <li key={skill}><strong>{skill}</strong><span>{sources.map((source, index) => {
+          const url = source.kind === "github" ? safeRepositoryUrl(source.url) : undefined;
+          return <span key={`${source.kind}-${source.url ?? index}`}>{source.kind === "profile" ? "Saved profile declaration" : url ? <a href={url} target="_blank" rel="noopener noreferrer">GitHub: {source.label}<ArrowUpRight aria-hidden="true" /></a> : "Repository link unavailable"}</span>;
+        })}</span></li>)}</ul></>}
+        {match.missingSkills.length > 0 && <p><strong>No saved evidence for:</strong> {match.missingSkills.join(", ")}. Add genuine skills and projects to your profile to improve this comparison.</p>}
+        <h4>Explicit job criteria</h4>
+        {match.checks.length === 0 ? <p>No experience or graduation criteria could be checked. Read the full description before applying.</p> : <ul className={styles.checks}>{match.checks.map((check, index) => <li key={`${check.criterion}-${index}`}>
+          <div><strong>{check.mandatory ? "Required" : "Preferred"} · {check.criterion === "experience" ? "Experience" : "Graduation"}</strong><span>{check.status === "met" ? "Evidence matches" : check.status === "unmet" ? "Evidence does not meet this" : "Unknown — review needed"}</span></div>
+          <blockquote>{check.quote}</blockquote><p>{check.evidence}</p>
+        </li>)}</ul>}
+        <ul className={styles.warnings}>{match.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+      </div>
+    </details>
+  </div>;
+}
+
+function responseError(data: { error?: string | { message?: string }; message?: string }, fallback: string) {
+  return typeof data.error === "string" ? data.error : data.error?.message ?? data.message ?? fallback;
+}
+function safeApplyUrl(value: string | null | undefined) {
+  if (!value) return undefined;
+  try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : undefined; } catch { return undefined; }
+}
+function safeRepositoryUrl(value: string | null) {
+  const href = safeApplyUrl(value);
+  if (!href) return undefined;
+  const url = new URL(href);
+  return url.hostname === "github.com" && !url.port && /^\/[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+\/?$/.test(url.pathname) ? href : undefined;
+}

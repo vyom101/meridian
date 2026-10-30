@@ -1,0 +1,62 @@
+.workspace { display: grid; gap: 38px; min-width: 0; }
+.section { min-width: 0; scroll-margin-top: 24px; }
+.toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 20px; }
+.toolbar p { color: var(--quiet); font-size: 12px; line-height: 1.8; }
+.loading { color: var(--quiet); font-size: 13px; line-height: 1.8; }
+.error { display: grid; justify-items: start; gap: 12px; margin-bottom: 20px; }
+.list { border-top: 1px solid var(--ink); }
+.record { border-bottom: 1px solid var(--border); }
+.record > summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 0; cursor: pointer; list-style: none; }
+.record > summary::-webkit-details-marker { display: none; }
+.record > summary:hover { background: var(--muted); }
+.identity { display: grid; gap: 6px; min-width: 0; }
+.identity strong { font-size: 15px; font-weight: 750; overflow-wrap: anywhere; }
+.identity span { color: var(--quiet); font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
+.summaryEnd { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.summaryEnd > svg { width: 18px; height: 18px; }
+.record[open] > summary .summaryEnd > svg { transform: rotate(180deg); }
+.status { background: var(--muted); color: var(--ink); padding: 6px 9px; border-radius: 3px; font-size: 11px; font-weight: 650; }
+.status[data-status="open"] { background: #e1efae; color: #405011; }
+.status[data-status="cancelled"] { background: #f3dcd3; color: #8e402c; }
+.detail { display: grid; gap: 20px; padding: 3px 0 24px; }
+.metadata { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 28px; margin: 0; }
+.metadata div { min-width: 0; }
+.metadata dt { color: var(--quiet); font-size: 11px; line-height: 1.8; margin-bottom: 3px; }
+.metadata dd { margin: 0; font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
+.copy { max-width: 72ch; font-size: 13px; line-height: 1.9; white-space: pre-line; overflow-wrap: anywhere; }
+.copy h4 { font-size: 13px; margin: 0 0 8px; font-weight: 750; }
+.links,.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.links a { font-size: 12px; text-decoration: underline; text-underline-offset: 4px; min-height: 44px; display: inline-flex; align-items: center; gap: 7px; }
+.workspace svg { width: 18px; height: 18px; flex-shrink: 0; }
+.tracking { display: grid; justify-items: start; gap: 14px; }
+.confirm { display: flex; align-items: start; gap: 10px; max-width: 65ch; font-size: 12px; line-height: 1.8; cursor: pointer; }
+.confirm input { margin-top: 4px; accent-color: var(--ink); width: 17px; height: 17px; flex-shrink: 0; }
+.eligibility { background: var(--lilac); color: #514560; border-radius: 8px; padding: 16px 18px; font-size: 12px; line-height: 1.9; }
+.eligibility ul { margin: 7px 0 0; padding-left: 18px; }
+.editor { border-top: 1px solid var(--ink); padding: 19px 0; }
+.editor > summary { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; list-style: none; font-size: 13px; font-weight: 750; }
+.editor > summary::-webkit-details-marker { display: none; }
+.editor > summary:hover { text-decoration: underline; text-underline-offset: 5px; }
+.editor[open] > summary { margin-bottom: 20px; }
+.form { display: grid; gap: 20px; justify-items: start; min-width: 0; width: 100%; }
+.form fieldset { border: 0; padding: 0; margin: 0; width: 100%; min-width: 0; }
+.form input,.form select,.form textarea { min-height: 44px; }
+.form > p { width: 100%; }
+.stageNote { color: var(--quiet); font-size: 12px; line-height: 1.9; align-self: center; }
+.updated { color: var(--quiet); font-size: 11px; line-height: 1.8; }
+.review { display: grid; gap: 14px; min-width: 0; margin-top: 18px; padding: 18px; border: 1px solid var(--border); border-radius: 8px; }
+.review h4 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.reviewFields { display: grid; gap: 14px; margin: 0; }
+.reviewFields div { border-top: 1px solid var(--border); padding-top: 12px; }
+.reviewFields dt { font-weight: 750; font-size: 12px; }
+.reviewFields dd { margin: 6px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.reviewFields dd span { color: var(--quiet); font-size: 11px; }
+.reviewFields dd p { white-space: pre-wrap; margin: 3px 0 8px; }
+@media (max-width: 700px) {
+  .record > summary { align-items: start; gap: 13px; flex-wrap: wrap; }
+  .summaryEnd { flex-shrink: 1; }
+  .metadata { grid-template-columns: minmax(0,1fr); gap: 16px; }
+  .form :global(.form-grid) { grid-template-columns: minmax(0,1fr); }
+  .actions { align-items: stretch; width: 100%; }
+  .actions > a,.actions > button { width: 100%; justify-content: center; }
+}

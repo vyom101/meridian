@@ -1,0 +1,9 @@
+# Unverified Scout results
+
+As requested on 26 October 2026, a failed evidence check no longer aborts an entire company/contact/alumni search. Results can include **Unverified web lead** cards with actual retrieved page titles, excerpts and source links. These cards explicitly state that the requested criteria and contact details have not been verified. They are not counted as exact jobs, confirmed contacts or verified alumni.
+
+Mixed batches are partitioned: independently valid companies and contacts pass the unchanged source validator and normal transactional write-back before the final saved read. Rejected records produce public source leads for review. Guessed model email addresses, invented profile links and unsupported personal claims are not used as verified contact actions or silently inserted into confirmed data-lake tables. Unverified cards link to the pages actually returned by public search.
+
+Standalone, company-first, alumni and combined searches share this behavior. When a combined search has no exact results, it also shows the available public source pages. No additional inference, search, retry, provider or database migration was added. Leads are deduplicated by public URL and bounded to twenty per response, with excerpts limited to 800 characters.
+
+Account permissions, original search filters, source URL checks and failed-write handling remain active. A verification failure can produce unverified leads; it cannot bypass private-account access or manufacture a successful database write. If structured discovery is invalid or runs out of response tokens after pages have been retrieved, those pages are returned as unverified leads and further model-dependent checks stop for that invocation. Rejected model text never becomes a result. Refusal, authentication and provider availability retain their existing safe handling.
