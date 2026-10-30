@@ -23,7 +23,7 @@ import type { WorkspaceActor } from "../workspace/schemas";
 
 const stages = ["saved", "applied", "oa_received", "interview_scheduled", "offer_received", "rejected"] as const;
 const outreachStages = ["lead_discovered_in_datalake", "contacted", "jd_shared", "dates_finalized", "drive_completed"] as const;
-export const dashboardCommandSchema = z.strictObject({ role: z.enum(["student", "tpo", "company"]), text: z.string().trim().min(1).max(2000), jobId: z.uuid().optional() });
+export const dashboardCommandSchema = z.strictObject({ role: z.enum(["student", "tpo", "company"]), text: z.string().trim().min(1).max(2000), jobId: z.uuid().optional(), forceNewCv:z.boolean().optional() }).refine(value=>!value.forceNewCv||(value.role==="student"&&Boolean(value.jobId)&&/\b(?:cv|resume)\b/i.test(value.text)),"Fresh CV generation requires a selected student role.");
 export const dashboardIntentSchema = z.strictObject({
   action: z.enum(["summary", "applications", "opportunities", "job_search", "contacts", "candidates", "candidate_matching", "intelligence", "outreach", "cv", "scout", "combined_scout", "campus_action", "help"]),
   jobQuery: z.string().trim().min(1).max(200).nullable(),
@@ -43,6 +43,7 @@ type CommandDependencies = PlacementCommandDependencies & {
   scout?(studentId: string, query: string, onProgress?: (message: string) => void): Promise<{ cards: ScoutCard[]; related_companies?: RelatedCompany[]; unverified_leads?: UnverifiedScoutLead[]; used_external_search: boolean; saved_match_count?: number; new_match_count?: number; discovery_notice?: string }>;
   combinedScout?(userId: string, query: string, onProgress?: (message: string) => void): Promise<CombinedScoutResult>;
   generateCv?(studentId: string, input: { target_role: string; job_description: string }): Promise<TailoredCv>;
+  generateCvDraft?(studentId:string,jobId:string,input:{target_role:string;job_description:string},options:{forceNew:boolean}):Promise<{resume:TailoredCv;reused:boolean;generatedAt:string;sourceOnly?:boolean}>;
   loadResumeTarget?(studentId: string, jobId: string): Promise<{ title: string; description: string } | null>;
   searchJobs?(userId: string, search: JobSearch): Promise<JobsResponse>;
   proposeCampus?(actor: WorkspaceActor, text: string, scope: ReviewedCampusScope): Promise<CampusProposal>;
@@ -154,7 +155,7 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
       intent: Annotation<DashboardIntent>(), result: Annotation<DashboardCommandResult>(),
     });
 
-    async function resume(snapshot: DashboardSnapshot, { role, text, jobId }: CommandRequest): Promise<DashboardCommandResult> {
+    async function resume(snapshot: DashboardSnapshot, { role, text, jobId, forceNewCv=false }: CommandRequest): Promise<DashboardCommandResult> {
       if (role !== "student") throw new DashboardError("COMMAND_FORBIDDEN", "CV generation requires a student's own dashboard.", 403);
       if (snapshot.mode === "demo") {
         const saved = snapshot.applications.find((row) => row.cv && (!jobId || row.jobId === jobId));
@@ -169,12 +170,14 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
       if (!jobId) throw new DashboardError("JOB_REQUIRED", "Select a role and use its Generate CV action so the assistant has the saved job description.");
       const job = snapshot.jobs.find((row) => row.id === jobId);
       if (!job) throw new DashboardError("JOB_NOT_AVAILABLE", "This role is unavailable in your dashboard. Choose one of the saved roles and retry.", 403);
-      if (!dependencies.generateCv) throw new DashboardError("COMMAND_UNAVAILABLE", "CV generation is unavailable. Configure the AI provider and saved GitHub profile, then retry.", 503);
+      if (!dependencies.generateCv&&!dependencies.generateCvDraft) throw new DashboardError("COMMAND_UNAVAILABLE", "CV generation is unavailable. Configure the AI provider and saved GitHub profile, then retry.", 503);
       const target = await dependencies.loadResumeTarget?.(snapshot.viewer.id, jobId) ?? job;
-      status("Generating a tailored CV from your saved profile, the selected job, and GitHub evidence.");
-      const resume = await dependencies.generateCv(snapshot.viewer.id, { target_role: target.title, job_description: target.description });
-      return { kind: "cv", title: "Tailored ATS CV", message: "Created from your saved profile and GitHub evidence for the selected role. Review the content before using it."
-        + (job.needsRecheck ? " This CV uses the saved job description; check the original listing to confirm the opening is still available." : ""), mode: "live", items: [], resume };
+      status(forceNewCv?"Generating a fresh CV draft from your current evidence.":"Checking for an unchanged private draft before generating a CV.");
+      const input={target_role:target.title,job_description:target.description};
+      const draft=dependencies.generateCvDraft?await dependencies.generateCvDraft(snapshot.viewer.id,jobId,input,{forceNew:forceNewCv}):undefined;
+      const resume=draft?.resume??await dependencies.generateCv!(snapshot.viewer.id,input);
+      return { kind: "cv", title: "Tailored ATS CV", message: (draft?.sourceOnly?`${draft.reused?"Opened your existing source-based draft":"Created a source-based draft"} after unsupported AI wording was removed. Original profile facts and repository evidence were kept; review and edit the conservative wording before using it.${draft.reused?" No new AI generation was needed.":""}`:draft?.reused?"Opened your existing draft: the profile, role and GitHub evidence still match. No new AI generation was needed.":"Created from your saved profile and GitHub evidence for the selected role. Review the content before using it.")
+        + (job.needsRecheck ? " This CV uses the saved job description; check the original listing to confirm the opening is still available." : ""), mode: "live", items: [], resume, ...(draft?{cvDraft:{reused:draft.reused,generatedAt:draft.generatedAt,...(draft.sourceOnly?{sourceOnly:true}:{})}}:{}) };
     }
     async function scout(snapshot: DashboardSnapshot, { role, text }: CommandRequest): Promise<DashboardCommandResult> {
       if (role === "company") throw new DashboardError("COMMAND_FORBIDDEN", "External Scout discovery is available to students and placement officers. Use candidate or college relationship queries here.", 403);

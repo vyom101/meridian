@@ -48,5 +48,6 @@ export type DashboardCommandItem = {
 export type DashboardCommandResult = {
   kind: "summary" | "applications" | "opportunities" | "contacts" | "candidates" | "outreach" | "cv" | "discovery" | "help";
   title: string; message: string; mode: DashboardMode; items: DashboardCommandItem[]; resume?: TailoredCv; proposal?: CampusProposal;
+  cvDraft?: {reused:boolean;generatedAt:string;sourceOnly?:boolean};
 };
 export type DashboardStreamEvent = { type: "status"; message: string } | { type: "result"; result: DashboardCommandResult } | { type: "error"; message: string; code?: string } | { type: "done" };

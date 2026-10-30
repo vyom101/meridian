@@ -4,6 +4,7 @@ import type { GithubFetcher } from "../../github/client";
 import { CvGenerationError } from "./errors";
 import { validateGroundedResume, validateKeywords } from "./grounding";
 import { generationInputSchema, githubEvidenceSchema, githubToolSchema, githubUsernameSchema, profileToolSchema, staticProfileSchema, type AtsResume, type GenerationInput, type GithubEvidence, type StaticProfile } from "./schemas";
+import { createEvidenceResume } from "./recovery";
 
 export type ResumeStore = {
   readStudent(studentId: string): Promise<{ id: string; githubUsername: string | null; staticProfile: unknown; cachedRepositories?: unknown } | null>;
@@ -21,12 +22,12 @@ export type ResumeModel = {
 };
 
 const githubCacheTtlMs = 24 * 60 * 60_000;
-function ownsRepository(repo: GithubEvidence, username: string) {
+export function ownsRepository(repo: GithubEvidence, username: string) {
   const url = new URL(repo.html_url);
   return url.origin === "https://github.com" && !url.username && !url.password && !url.search && !url.hash
     && url.pathname.toLowerCase() === `/${username}/${repo.name}`.toLowerCase();
 }
-function reusableRepositories(value: unknown, username: string): GithubEvidence[] | undefined {
+export function reusableRepositories(value: unknown, username: string): GithubEvidence[] | undefined {
   const parsed = z.array(githubEvidenceSchema).min(1).max(12).safeParse(value);
   const now = Date.now();
   if (!parsed.success || parsed.data.some((repo) => {
@@ -36,7 +37,7 @@ function reusableRepositories(value: unknown, username: string): GithubEvidence[
   return parsed.data;
 }
 
-export function createAtsResumeService({ store, github, model, keywordCache }: { store: ResumeStore; github: GithubFetcher; model: ResumeModel;
+export function createAtsResumeService({ store, github, model, keywordCache,onRecovery }: { store: ResumeStore; github: GithubFetcher; model: ResumeModel;onRecovery?:()=>void;
   keywordCache?: { load(studentId: string, input: GenerationInput, extract: () => Promise<string[]>): Promise<string[]> } }) {
   return {
     async generate(studentId: string, value: unknown) {
@@ -117,14 +118,24 @@ export function createAtsResumeService({ store, github, model, keywordCache }: {
           return { generated, repositories: repoEvidence, tools, repairUsed };
         })
         .addNode("ground_resume", async (state) => {
+          const recover=()=>{
+            const result=createEvidenceResume(state.input,state.keywords,state.profile,state.repositories);
+            onRecovery?.();
+            return {result};
+          };
           try {
             return { result: validateGroundedResume(state.generated, state.input, state.keywords, state.profile, state.repositories) };
           } catch (error) {
-            if (!(error instanceof CvGenerationError) || error.code !== "UNSUPPORTED_RESUME" || !model.repair || state.repairUsed) throw error;
+            if (!(error instanceof CvGenerationError) || error.code !== "UNSUPPORTED_RESUME" || !model.repair) throw error;
+            if(state.repairUsed)return recover();
             // One correction, using this invocation's memoized source tools.
             // The second candidate must pass exactly the same grounding checks.
             const corrected = await model.repair(state.input, state.keywords, state.tools);
-            return { result: validateGroundedResume(corrected, state.input, state.keywords, state.profile, state.repositories) };
+            try{return { result: validateGroundedResume(corrected, state.input, state.keywords, state.profile, state.repositories) };}
+            catch(rejected){
+              if(!(rejected instanceof CvGenerationError)||rejected.code!=="UNSUPPORTED_RESUME")throw rejected;
+              return recover();
+            }
           }
         })
         .addEdge(START, "validate_request")

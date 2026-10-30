@@ -31,6 +31,7 @@ export default function PrivacyPage() {
           <h2 id="information">Information you provide</h2>
           <p>When you sign in with Google, Placement receives your verified account identifier, name and email address. Signing in alone does not connect your Gmail inbox.</p>
           <p>You may provide college details, education, experience, certifications, skills, CGPA, public GitHub and LinkedIn profiles, applications, job descriptions, notes, deadlines and resume drafts. Placement stores the information you save to provide your workspace. Public GitHub repository evidence may be retrieved and cached when you use the corresponding features.</p>
+          <p>Generated CV drafts are cached privately for your account and the selected role so unchanged inputs can reuse a draft without another AI generation. The latest cached draft remains until replaced or the account or role is deleted. Caching a draft does not save a reviewed resume version or submit an application.</p>
         </section>
 
         <section aria-labelledby="gmail">

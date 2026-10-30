@@ -8,6 +8,7 @@ import { createSpeechController, getSpeechRecognitionConstructor, type SpeechCon
 import type { DashboardCommandItem, DashboardCommandResult, DashboardMode, DashboardRole } from "../../lib/dashboard/types";
 import { SaveJobButton } from "../workspace/application-controls";
 import { ResumeLauncher } from "../workspace/resume-launcher";
+import { CvDraftActions } from "../workspace/cv-draft-actions";
 import { CloudVoiceInput } from "./cloud-voice-input";
 import { CampusProposalReview } from "@/components/campus/proposal-review";
 
@@ -56,9 +57,9 @@ const subscribeSpeechSupport = () => () => undefined;
 const hasBrowserSpeech = () => Boolean(browserRecognition());
 const noServerSpeech = () => false;
 
-function ResumePreview({ resume, actorName, mode, onDownload }: { resume: TailoredCv; actorName: string; mode: DashboardMode; onDownload(): void }) {
+function ResumePreview({ resume, actorName, mode, onDownload, reused = false }: { resume: TailoredCv; actorName: string; mode: DashboardMode; onDownload(): void; reused?: boolean }) {
   return (
-    <details className="assistant-resume">
+    <details className="assistant-resume" open={reused || undefined}>
       <summary><span className="assistant-resume-toggle"><FileText size={16} aria-hidden="true" /> View tailored CV</span></summary>
       <div className="assistant-resume-content">
         <div className="assistant-resume-heading"><div><h4>{actorName}</h4><p>{resume.target_role}</p></div><button type="button" className="assistant-download" onClick={onDownload}><Download size={15} aria-hidden="true" /> Download text CV</button></div>
@@ -91,7 +92,7 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
   const [cancelled, setCancelled] = useState(false);
   const [result, setResult] = useState<DashboardCommandResult | null>(null);
   const [resumeSessions, setResumeSessions] = useState<Array<{ key: string; jobId: string; answer: DashboardCommandResult & { resume: TailoredCv } }>>([]);
-  const [lastCommand, setLastCommand] = useState<{ text: string; jobId?: string } | null>(null);
+  const [lastCommand, setLastCommand] = useState<{ text: string; jobId?: string; forceNewCv: boolean } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const draftRef = useRef("");
   const mounted = useRef(true);
@@ -121,7 +122,7 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
     };
   }, []);
 
-  const submit = useCallback(async (value: string, jobId?: string) => {
+  const submit = useCallback(async (value: string, jobId?: string, forceNewCv = false) => {
     if (request.current) return;
     const text = value.trim();
     if (!text) { input.current?.focus(); return; }
@@ -136,12 +137,12 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
     setRequestError(null);
     setResult(null);
     setStatus("Sending your request…");
-    setLastCommand({ text, jobId });
+    setLastCommand({ text, jobId, forceNewCv });
     try {
       const response = await fetch("/api/dashboard/command", {
         method: "POST", credentials: "same-origin", cache: "no-store", signal: controller.signal,
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ role, text, ...(jobId ? { jobId } : {}) }),
+        body: JSON.stringify({ role, text, ...(jobId ? { jobId } : {}), ...(forceNewCv ? { forceNewCv: true } : {}) }),
       });
       const answer = await readDashboardCommandStream(response, (event) => {
         if (mounted.current && request.current === controller && event.type === "status") setStatus(event.message);
@@ -151,7 +152,9 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
       if (answer.mode === "live" && role === "student" && jobId && answer.resume) {
         const resume = answer.resume;
         const key = jobId + JSON.stringify(resume);
-        setResumeSessions((sessions) => sessions.some((session) => session.key === key) ? sessions : [...sessions, { key, jobId, answer: { ...answer, resume } }]);
+        setResumeSessions((sessions) => sessions.some((session) => session.key === key)
+          ? sessions.map((session) => session.key === key ? { ...session, answer: { ...session.answer, cvDraft: answer.cvDraft } } : session)
+          : [...sessions, { key, jobId, answer: { ...answer, resume } }]);
       }
       setStatus(`${answer.title} is ready. Review the answer below.`);
       if (draftRef.current === text) updateDraft("");
@@ -184,7 +187,7 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
   }
   function submitDraft() {
     const text = draftRef.current.trim();
-    void submit(text, text === lastCommand?.text ? lastCommand.jobId : undefined);
+    void submit(text, text === lastCommand?.text ? lastCommand.jobId : undefined, text === lastCommand?.text && lastCommand.forceNewCv);
   }
   function send(event: FormEvent) { event.preventDefault(); submitDraft(); }
   function inputKey(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -239,8 +242,8 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
         </div>
       </form>
       <div className="command-status" role="status" aria-live="polite" aria-atomic="true">{speaking ? <span className="command-status-content"><AudioLines size={16} aria-hidden="true" /><span>{voiceStatus}</span></span> : status ? <><span className="command-status-content">{pending ? <LoaderCircle size={16} className="command-spinner" aria-hidden="true" /> : result ? <Check size={16} aria-hidden="true" /> : cancelled ? <Square size={14} aria-hidden="true" /> : null}<span>{status}</span></span>{pending && <button type="button" className="command-cancel" onClick={() => { request.current?.abort(); }}><Square size={13} aria-hidden="true" /> Stop request</button>}</> : null}</div>
-      {(voiceError || requestError) && <div id={errorId} className="command-error" role="alert"><div className="command-error-message"><CircleAlert size={17} aria-hidden="true" /><p>{voiceError ?? requestError}</p></div>{requestError && lastCommand && <button type="button" className="command-retry" disabled={pending} onClick={() => { void submit(lastCommand.text, lastCommand.jobId); }}><RotateCcw size={14} aria-hidden="true" /> Retry request</button>}</div>}
-      {cancelled && lastCommand && <button type="button" className="command-retry" disabled={pending} onClick={() => { void submit(lastCommand.text, lastCommand.jobId); }}><RotateCcw size={14} aria-hidden="true" /> Retry request</button>}
+      {(voiceError || requestError) && <div id={errorId} className="command-error" role="alert"><div className="command-error-message"><CircleAlert size={17} aria-hidden="true" /><p>{voiceError ?? requestError}</p></div>{requestError && lastCommand && <button type="button" className="command-retry" disabled={pending} onClick={() => { void submit(lastCommand.text, lastCommand.jobId, lastCommand.forceNewCv); }}><RotateCcw size={14} aria-hidden="true" /> Retry request</button>}</div>}
+      {cancelled && lastCommand && <button type="button" className="command-retry" disabled={pending} onClick={() => { void submit(lastCommand.text, lastCommand.jobId, lastCommand.forceNewCv); }}><RotateCcw size={14} aria-hidden="true" /> Retry request</button>}
       {result && <section className="assistant-result" aria-labelledby={resultId}>
         <div className="assistant-heading"><div className="assistant-heading-main"><h3 id={resultId}>{result.title}</h3><span className="assistant-complete-icon assistant-ready"><Check size={15} aria-hidden="true" /> Ready</span>{result.mode === "demo" && <span className="assistant-sample">Sample answer · fictional records</span>}</div><button type="button" className="assistant-dismiss" aria-label="Dismiss assistant answer" onClick={() => { setResult(null); setStatus(""); }}><X size={17} aria-hidden="true" /></button></div>
         <p className="assistant-message">{result.message}</p>
@@ -263,9 +266,9 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
             {href && <a className="assistant-link" href={href} target={href.startsWith("mailto:") ? undefined : "_blank"} rel="noopener noreferrer">{href.startsWith("mailto:") ? "Email contact" : result.kind === "contacts" || item.recordKind === "contact" || item.recordKind === "alumni" ? "View profile" : "Open link"}<ArrowUpRight size={14} aria-hidden="true" /></a>}
           </li>;
         })}</ul>}
-        {result.resume && <ResumePreview resume={result.resume} actorName={actorName} mode={result.mode} onDownload={downloadResume} />}
+        {result.resume && <ResumePreview resume={result.resume} actorName={actorName} mode={result.mode} onDownload={downloadResume} reused={result.cvDraft?.reused} />}
       </section>}
-      {resumeSessions.length > 0 && <div className="assistant-resume-sessions">{resumeSessions.map((session) => <details open key={session.key} className="assistant-resume-session"><summary><FileText aria-hidden="true" />Resume draft · {session.answer.resume.target_role}</summary><p className="form-help">This editor stays open while you ask other questions. Save a version before leaving this page.</p><ResumeLauncher jobId={session.jobId} resume={session.answer.resume} onSaved={() => onResult?.(session.answer)} /></details>)}</div>}
+      {resumeSessions.length > 0 && <div className="assistant-resume-sessions">{resumeSessions.map((session) => <details open key={session.key} className="assistant-resume-session"><summary><FileText aria-hidden="true" />Resume draft · {session.answer.resume.target_role}</summary><p className="form-help">This editor stays open while you ask other questions. Save a version before leaving this page.</p><CvDraftActions draft={session.answer.cvDraft} pending={pending} onGenerate={() => { void submit("Tailor my CV for " + session.answer.resume.target_role, session.jobId, true); }} /><ResumeLauncher jobId={session.jobId} resume={session.answer.resume} onSaved={() => onResult?.(session.answer)} /></details>)}</div>}
     </section>
   );
 });

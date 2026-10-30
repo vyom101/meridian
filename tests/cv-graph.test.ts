@@ -50,7 +50,7 @@ describe("CV graph workflow", () => {
     expect(transport.requests.some((request) => (request.text as { format?: { name?: string } } | undefined)?.format?.name === "tailored_ats_resume")).toBe(false);
   });
 
-  it("does not make a second correction when a malformed draft's replacement contains unsupported claims", async () => {
+  it("recovers a source-based draft without a second correction when a malformed draft's replacement is unsupported", async () => {
     const unsupported = validModelResume();
     unsupported.experience[0].bullets = ["Accomplished queue automation as measured by 20 students, by implementing Python."];
     const transport = scriptedChat([
@@ -60,7 +60,9 @@ describe("CV graph workflow", () => {
       store: { async readStudent() { return { id: studentId, githubUsername: "student", staticProfile: profile }; }, async cacheGithubRepositories() {} },
       github: { async fetchGithubRepos() { return repositories; } }, model: createLangChainResumeModel(transport.factory),
     });
-    await expect(service.generate(studentId, target)).rejects.toMatchObject({ code: "UNSUPPORTED_RESUME" });
+    const result=await service.generate(studentId,target);
+    expect(result.experience[0].bullets.join(" ")).not.toContain("Python");
+    expect(result.experience[0].company).toBe(profile.past_experience[0].company);
     expect(transport.requests).toHaveLength(3);
   });
 

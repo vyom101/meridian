@@ -17,6 +17,7 @@ const resultSchema = z.strictObject({
     sources: z.array(z.strictObject({ url: z.url().max(2000), title: z.string().max(500), quote: z.string().max(1000).optional() })).max(6).optional(),
   })).max(200),
   resume: dashboardResumeSchema.optional(),
+  cvDraft:z.strictObject({reused:z.boolean(),generatedAt:z.iso.datetime(),sourceOnly:z.boolean().optional()}).optional(),
   proposal: z.strictObject({ title: z.string().max(1000), token: z.string().max(500_000), fields: z.array(z.strictObject({ label: z.string().max(100), before: z.string().max(30_000), after: z.string().max(30_000) })).max(20) }).optional(),
 });
 const statusSchema = z.strictObject({ message: z.string().min(1).max(2000) });

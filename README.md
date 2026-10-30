@@ -315,6 +315,8 @@ The generator selects relevant repository evidence and returns a structured resu
 
 Generation is bound to the selected job and authenticated student. A draft that fails structure or grounding is not saved as a successful resume. A bounded correction may run against the same evidence; repeated failure remains an error. Saved versions export to single-column A4 PDFs with selectable text and embedded local fonts.
 
+Unchanged CV drafts reopen immediately from a private account-and-job cache, with a reuse notice and **Generate a new version** available. Reuse requires the same CV profile, resolved role/JD, GitHub username, repository evidence and model/prompt version; the cached draft is validated again. Expired GitHub evidence is refreshed before reuse. A matching hit makes no new AI calls. Concurrent requests for the same account/job are coordinated, and a failed regeneration preserves the earlier draft. The latest generated draft is retained until replaced or its account/job is deleted. Reviewed versions and submitted CVs stay separate; older drafts without fingerprints need one fresh generation before automatic reuse.
+
 ### Candidate matching
 
 The server uses the pinned `Xenova/all-MiniLM-L6-v2` model through Transformers.js on CPU. Native 384-dimensional embeddings are normalized and zero-padded into the existing 1,536-dimensional database vectors. This preserves cosine similarity and does not use a paid embedding API.

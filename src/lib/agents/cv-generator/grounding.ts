@@ -86,9 +86,15 @@ export function validateGroundedResume(value: unknown, input: GenerationInput, k
   const supportedNumbers = new Set(numericClaims(sourceText));
   if (numericClaims(resume.summary).some((claim) => !supportedNumbers.has(claim))) unsupported();
   checkNarrative(resume.summary, sourceText);
-  // A missing JD technology must not be smuggled into a summary or bullet.
-  const narrative = [resume.summary, ...resume.experience.flatMap((entry) => entry.bullets), ...projects.flatMap((project) => project.bullets)].join("\n");
-  if (keywords.some((keyword) => !supportedTech.has(canonicalTechnology(keyword)) && containsTerm(narrative, keyword))) unsupported();
+  // The separate skills list is not the only source of evidence. Preserve a
+  // literal JD term in its own saved experience, while blocking transfer of an
+  // unsupported term from the JD or another experience into this section.
+  const missingKeywords=keywords.filter(keyword=>!supportedTech.has(canonicalTechnology(keyword)));
+  const narratives=[{text:resume.summary,source:sourceText},
+    ...resume.experience.map(entry=>({text:entry.bullets.join("\n"),source:JSON.stringify(profileExperiences.get(identity(entry)))})),
+    ...projects.map(project=>{const repo=repos.find(row=>row.html_url===project.url)!;return {text:project.bullets.join("\n"),source:`${repo.name}\n${repo.description}\n${repo.readme_content}\n${repo.dependency_files.join("\n")}\n${repo.manifests.map(file=>`${file.path}\n${file.content}`).join("\n")}\n${repo.languages.join(" ")}\n${repo.dependency_frameworks.join(" ")}\n${repo.commit_count} commits`};}),
+  ];
+  if(narratives.some(section=>missingKeywords.some(keyword=>containsTerm(section.text,keyword)&&!containsTerm(section.source,keyword))))unsupported();
   const displayed = new Set(displayedTech.map(canonicalTechnology));
   const matched = keywords.filter((keyword) => displayed.has(canonicalTechnology(keyword)));
   return { ...resume, matched_keywords: matched, ats_match_score: Math.round(100 * matched.length / keywords.length) };

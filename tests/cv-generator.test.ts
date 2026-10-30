@@ -65,7 +65,12 @@ describe("Agent 1 resume service", () => {
       github: { async fetchGithubRepos() { fetches++; return repositories; } },
     });
     const generated = service.generate(studentId, target);
-    if (stillUnsupported) await expect(generated).rejects.toMatchObject({ code: "UNSUPPORTED_RESUME" });
+    if (stillUnsupported) {
+      const safe=await generated;
+      expect(safe.experience[0].bullets.join(" ")).not.toContain("Python");
+      expect(safe.experience[0].company).toBe(profile.past_experience[0].company);
+      expect(safe.selected_github_projects).toHaveLength(3);
+    }
     else expect((await generated).experience).toEqual(validModelResume().experience);
     expect({ repairs, fetches, writes }).toEqual({ repairs: 1, fetches: 1, writes: 1 });
   });

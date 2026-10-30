@@ -71,6 +71,13 @@
       "when": 1793026611153,
       "tag": "0009_candidate_embedding_metadata",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793359093770,
+      "tag": "0010_cv_draft_reuse",
+      "breakpoints": true
     }
   ]
 }

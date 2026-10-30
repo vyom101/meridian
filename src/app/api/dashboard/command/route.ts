@@ -1,4 +1,4 @@
-import { generateTailoredCv } from "../../../../lib/agents/cv-generator/server";
+import { generateReusableTailoredCv } from "../../../../lib/agents/cv-generator/server";
 import { runScout, runCombinedScout } from "../../../../lib/agents/scout/server";
 import { createDashboardCommandHandler, createDashboardCommandService } from "../../../../lib/dashboard/command";
 import { createConfiguredDashboardCommandModel } from "../../../../lib/dashboard/command-model";
@@ -18,7 +18,7 @@ export const POST = createDashboardCommandHandler(createDashboardCommandService(
   model: createConfiguredDashboardCommandModel(),
   scout: runScout,
   combinedScout: runCombinedScout,
-  generateCv: generateTailoredCv,
+  generateCvDraft: generateReusableTailoredCv,
   loadResumeTarget: loadApplicationResumeTarget,
   searchJobs: refreshJobsForAccount,
   matchCandidates,readIntelligence:readPlacementIntelligence,
