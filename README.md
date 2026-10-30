@@ -540,6 +540,8 @@ The current live application is linked at the top of this README. Pushing source
 
 ## Privacy and security
 
+The public `/privacy` page describes account data, separate Gmail consent and AI processing, role-based sharing, retention and user controls. It is linked from the homepage, sign-in and Gmail panel. Review and adapt the operator contact and disclosures for your own installation before publishing it or using it in Google OAuth branding.
+
 - Google sign-in requests identity scopes; Gmail is a separate explicit consent.
 - Accounts bind to Google's verified subject identifier. Similar email addresses do not link accounts automatically.
 - Role/company grants are stored server-side, rechecked on protected operations and changed through administrator invitations.

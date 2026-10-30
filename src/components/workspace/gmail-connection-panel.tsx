@@ -4,6 +4,7 @@ import { GmailInboxActivity } from "./gmail-inbox-activity";
 import { GmailStatusNotice } from "./gmail-status-notice";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Inbox, RefreshCw, ShieldCheck, Sparkles, Unplug } from "lucide-react";
 import type { GmailConnectionStatus } from "@/lib/gmail/connection";
 import { describeGmailTracking, describeGmailCheckResult, isGmailProgress, isGmailReconnectRequired } from "@/lib/gmail/readiness";
@@ -151,7 +152,7 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
       <label className={styles.checkbox}><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required /><span>I agree to read-only Gmail access and AI analysis of new email text for application tracking.</span></label>
       <button type="submit" className="primary-button" disabled={!consent || loading}>Connect Gmail<Inbox aria-hidden="true" /></button>
     </form>}
-    <p className={styles.privacy}>New email text is processed by the configured AI provider. Attachments are excluded; full messages are not saved. Saved updates contain the stage, reason and Gmail reference. Disconnect here to stop tracking; manage Google’s permission separately in your Google account.</p>
+    <p className={styles.privacy}>New email text is processed by the configured AI provider. Attachments are excluded; full messages are not saved. Saved updates contain the stage, reason and Gmail reference. Disconnect here to stop tracking; manage Google’s permission separately in your Google account. <Link href="/privacy" className="underline">Privacy policy</Link></p>
     {error && <p className="form-error" role="alert">{error}</p>}{message && <p className={status?.throttled||status?.syncPending||isGmailProgress(status?.lastErrorCode)?styles.progress:"form-success"} role="status">{message}</p>}
     {status?.connected&&flaggedIds.length>0&&<div className={styles.review}>
       <h3>Let AI take another look</h3>

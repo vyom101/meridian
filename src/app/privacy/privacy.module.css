@@ -1,0 +1,16 @@
+.document { max-width: 72ch; margin: 56px auto 80px; font-size: 16px; line-height: 1.8; overflow-wrap: anywhere; }
+.introduction { margin-bottom: 44px; padding-bottom: 28px; border-bottom: 1px solid var(--border); }
+.introduction h1 { margin: 0 0 16px; font: 400 clamp(44px, 6vw, 64px)/1.1 var(--font-display); letter-spacing: -.015em; text-wrap: balance; }
+.introduction p { color: var(--quiet); font-size: 14px; }
+.document section + section { margin-top: 40px; }
+.document h2 { margin: 0 0 12px; font-size: 22px; font-weight: 750; line-height: 1.4; letter-spacing: -.02em; text-wrap: balance; }
+.document p { margin: 0 0 16px; }
+.document ul { margin: 0; padding-left: 24px; list-style: disc; }
+.document li + li { margin-top: 12px; }
+.document a { text-decoration: underline; text-decoration-thickness: 1px; }
+.document a:hover { text-decoration-thickness: 2px; }
+@media (max-width: 600px) {
+  .document { margin: 36px auto 48px; }
+  .introduction { margin-bottom: 32px; padding-bottom: 20px; }
+  .document section + section { margin-top: 32px; }
+}

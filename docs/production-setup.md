@@ -38,6 +38,10 @@ For the local origin above, that is `http://127.0.0.1:3000/api/auth/callback`. A
 
 Signing in requests only identity/profile/email scopes. The student dashboard implements a separate read-only Gmail connection, polling and disconnect flow. Enable the Gmail API in the same Google project, allow test users, then grant consent. Pub/Sub watch setup is optional. See [Gmail tracking](gmail-tracking.md) for the genuine-email proof and background delivery options.
 
+The public privacy policy is served at `<APP_URL>/privacy` and linked from the homepage, sign-in page and Gmail connection panel. Review its operator contact, provider disclosures and retention practices before using this repository for another installation. Configure the homepage and privacy-policy URLs on Google Auth Platform's Branding page, then use the Audience page to publish the external OAuth app to Production. Publishing status is separate from Google's restricted-scope verification; follow [Google's verification requirements](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification) before broader public distribution.
+
+Gmail refresh tokens issued while an external OAuth app is in Testing expire after seven days. Moving to Production removes that testing-specific condition, but an already expired grant still needs fresh student consent. Other Google revocation/expiration conditions can still apply. See [Gmail authorization recovery](gmail-oauth-recovery.md).
+
 ## Initialize PostgreSQL
 
 For the included local service, start Docker Desktop and run:

@@ -28,6 +28,6 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
         <p className="account-small">Your workspace starts empty. Add your profile, discover actual openings, and track the applications you choose to make.</p>
       </section>
     </main>
-    <footer className="account-footer">Your saved applications stay private. You choose whether to share progress with your college.</footer>
+    <footer className="account-footer">Your saved applications stay private. You choose whether to share progress with your college. <Link href="/privacy" className="underline">Privacy policy</Link></footer>
   </div>;
 }
