@@ -1,7 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUpRight, GitBranch } from "lucide-react";
 import { Brand } from "@/components/brand";
 import styles from "./landing.module.css";
+
+export const metadata: Metadata = {
+  // Google's public site-ownership proof belongs in the rendered homepage head.
+  verification: { google: "Ui9EHtNhLp7DfKDH7VzmpQKAoRWpWGCu3WbbUwIRdWI" },
+};
 
 const workspaces = [
   { title: "I’M A STUDENT.", action: "Create your student account", description: "Add your experience, discover real openings and keep track of every application you choose to make." },
