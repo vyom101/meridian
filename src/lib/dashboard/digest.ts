@@ -1,4 +1,6 @@
 import { sameAlumniCollege } from "../agents/scout/college";
+import { assessJob, fitLabelText, setAsideSummary, type FitLabel } from "../preferences/evaluate";
+import { hasPreferences } from "../preferences/schema";
 import type { DashboardSnapshot } from "./types";
 
 /**
@@ -8,7 +10,7 @@ import type { DashboardSnapshot } from "./types";
  */
 export type DigestItem = {
   id: string;
-  kind: "deadline" | "interview" | "assessment" | "follow_up" | "intro" | "role" | "inbox" | "bottleneck" | "stale" | "lead" | "pipeline" | "offer";
+  kind: "deadline" | "interview" | "assessment" | "follow_up" | "intro" | "role" | "set_aside" | "inbox" | "bottleneck" | "stale" | "lead" | "pipeline" | "offer";
   title: string; detail: string;
   /** One of: an in-app or contact link, or an assistant request (with an optional saved role). */
   href?: string; prompt?: string; jobId?: string;
@@ -56,13 +58,26 @@ function studentDigest(snapshot: DashboardSnapshot, schedule: StudentSchedule[],
     if (contact) items.push({ id: `intro:${application.id}:${contact.id}`, kind: "intro", title: `Ask ${contact.fullName} about ${application.companyName}`, detail: `No update on ${application.jobTitle} for ${days} days. ${contact.fullName} (${contact.jobTitle}) is an alumnus of your college at ${application.companyName}.`, ...(isPublicLink(contact.email ? `mailto:${contact.email}` : contact.linkedinUrl) ? { href: contact.email ? `mailto:${contact.email}` : contact.linkedinUrl } : {}) });
     else items.push({ id: `follow_up:${application.id}`, kind: "follow_up", title: `Follow up · ${application.companyName}`, detail: `No update on ${application.jobTitle} for ${days} days. Look for an alumnus or recruiter who can help.`, prompt: `Find alumni from my college at ${application.companyName}` });
   }
+  // Morning matches: a few roles, chosen around the student's own preferences,
+  // each with why it fits and the first thing to check. Some mornings, none.
   const applied = new Set(mine.map((row) => row.jobId));
-  const fits = snapshot.jobs.filter((job) => !applied.has(job.id) && job.isOpen !== false && job.match && job.match.level !== "experienced" && job.match.eligibility !== "does_not_meet" && job.match.matchedSkills.length > 0)
-    .sort((a, b) => b.match!.fitScore - a.match!.fitScore || a.title.localeCompare(b.title))
+  const preferences = hasPreferences(snapshot.preferences) ? snapshot.preferences : null;
+  const rank: Record<FitLabel, number> = { strong_fit: 0, fit: 1, stretch: 2 };
+  const assessed = snapshot.jobs.filter((job) => !applied.has(job.id) && job.isOpen !== false && !job.needsRecheck && job.match && job.match.level !== "experienced" && job.match.eligibility !== "does_not_meet" && job.match.matchedSkills.length > 0)
     // The same posting can be saved from several sources; suggest each role once.
     .filter((job, index, list) => list.findIndex((other) => other.companyName.toLowerCase() === job.companyName.toLowerCase() && other.title.toLowerCase() === job.title.toLowerCase()) === index)
-    .slice(0, 2);
-  for (const job of fits) items.push({ id: `role:${job.id}`, kind: "role", title: `Good fit · ${job.title}`, detail: `${job.companyName} · ${plural(job.match!.matchedSkills.length, "matching skill")}${job.match!.missingSkills.length ? `; missing evidence for ${job.match!.missingSkills.slice(0, 3).join(", ")}` : ""}.`, prompt: `Tailor my CV for ${job.title}`, jobId: job.id });
+    .map((job) => ({ job, assessment: assessJob(job, preferences) }));
+  const setAside = assessed.filter((row) => row.assessment.setAside.length);
+  const picks = assessed.filter((row) => !row.assessment.setAside.length)
+    .sort((a, b) => rank[a.assessment.label] - rank[b.assessment.label] || b.job.match!.fitScore - a.job.match!.fitScore || a.job.title.localeCompare(b.job.title))
+    .slice(0, 3);
+  for (const { job, assessment } of picks) {
+    const why = assessment.fits[0] ?? `${plural(job.match!.matchedSkills.length, "skill")} with saved evidence`;
+    const check = assessment.openQuestions[0];
+    items.push({ id: `role:${job.id}`, kind: "role", title: `${fitLabelText[assessment.label]} · ${job.title}`, detail: `${job.companyName} · ${why}.${check ? ` Check: ${check}.` : ""}`, prompt: `Tailor my CV for ${job.title}`, jobId: job.id });
+  }
+  if (preferences && !picks.length && assessed.length) items.push({ id: "role:none", kind: "role", title: "No roles fit your preferences today", detail: "Nothing in the saved openings meets what you asked for. New openings are checked daily.", href: "#opportunities" });
+  if (preferences && setAside.length) items.push({ id: "set_aside", kind: "set_aside", title: `Set aside ${plural(setAside.length, "role")} that cross${setAside.length === 1 ? "es" : ""} your dealbreakers`, detail: `${setAsideSummary(setAside.map((row) => row.assessment.setAside))}. See each reason under Find your next opening.`, href: "#opportunities" });
   const inbox = snapshot.activity.filter((row) => row.isAgent && within(time(row.createdAt), now - DAY, now));
   if (inbox.length) items.push({ id: "inbox", kind: "inbox", title: `${plural(inbox.length, "inbox update")} in the last day`, detail: inbox[0].detail, href: "#applications" });
   return items;

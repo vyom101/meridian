@@ -8,6 +8,7 @@ import { loadApplicationResumeTarget } from "../../../../lib/application-workspa
 import { matchCandidates } from "../../../../lib/candidate-matching/server";
 import { readPlacementIntelligence } from "../../../../lib/placement-intelligence/server";
 import { campusProposalService } from "../../../../lib/campus/proposal-server";
+import { saveOwnPreferences } from "../../../../lib/preferences/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,4 +24,5 @@ export const POST = createDashboardCommandHandler(createDashboardCommandService(
   searchJobs: refreshJobsForAccount,
   matchCandidates,readIntelligence:readPlacementIntelligence,
   proposeCampus: campusProposalService.propose,
+  savePreferences: saveOwnPreferences,
 }));

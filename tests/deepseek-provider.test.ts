@@ -7,7 +7,8 @@ describe("DeepSeek agent routing", () => {
   it("routes CV/Scout/dashboard to DeepSeek while tracker/import retain Groq", () => {
     const env = { AI_PROVIDER: "deepseek", DEEPSEEK_API_KEY: "deepseek-test", GROQ_API_KEY: "groq-test" };
     for (const purpose of ["cv", "scout", "dashboard"] as const) expect(readAgentModelConfig(purpose, env)).toMatchObject({ provider: "deepseek", apiKey: "deepseek-test", model: "deepseek-flash" });
-    for (const [purpose, wait] of [["tracker", 20_000], ["import", 0]] as const) expect(readAgentModelConfig(purpose, env)).toMatchObject({ provider: "groq", apiKey: "groq-test", model: "openai/gpt-oss-20b", maxRateLimitWaitMs: wait });
+    expect(readAgentModelConfig("import", env)).toMatchObject({ provider: "groq", apiKey: "groq-test", model: "openai/gpt-oss-20b", maxRateLimitWaitMs: 0 });
+    expect(readAgentModelConfig("tracker", env)).toMatchObject({ provider: "deepseek" });
     expect(readAgentModelConfig("scout", { ...env, AI_SCOUT_PROVIDER: "groq" })).toMatchObject({ provider: "groq" });
     expect(readAgentModelConfig("cv", { AI_PROVIDER: "deepseek", GROQ_API_KEY: "unused" })).toMatchObject({ keyName: "DEEPSEEK_API_KEY", apiKey: undefined });
   });

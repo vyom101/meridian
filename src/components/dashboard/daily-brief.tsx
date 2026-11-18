@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, CalendarClock, ChevronDown, Inbox, Lightbulb, Sparkles, TrendingUp, UserRound, X } from "lucide-react";
+import { ArrowUpRight, CalendarClock, ChevronDown, Filter, Inbox, Lightbulb, Sparkles, TrendingUp, UserRound, X } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import type { DashboardDigest, DigestItem } from "@/lib/dashboard/digest";
 import { getSafeResultHref } from "@/components/dashboard/command-bar";
@@ -8,7 +8,7 @@ import type { DashboardMode } from "@/lib/dashboard/types";
 
 const icons: Record<DigestItem["kind"], typeof Sparkles> = {
   deadline: CalendarClock, interview: CalendarClock, assessment: CalendarClock, follow_up: TrendingUp, intro: UserRound,
-  role: Sparkles, inbox: Inbox, bottleneck: TrendingUp, stale: TrendingUp, lead: UserRound, pipeline: TrendingUp, offer: Sparkles,
+  role: Sparkles, set_aside: Filter, inbox: Inbox, bottleneck: TrendingUp, stale: TrendingUp, lead: UserRound, pipeline: TrendingUp, offer: Sparkles,
 };
 // Hiding lasts for the rest of the day in this browser; tomorrow's brief appears again.
 const storageKey = (generatedAt: string) => `placement:brief-hidden:${generatedAt.slice(0, 10)}`;

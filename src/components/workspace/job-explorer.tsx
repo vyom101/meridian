@@ -7,6 +7,8 @@ import type { JobMatch, MatchingLevel } from "@/lib/matching/types";
 import type { AskAssistant } from "@/components/dashboard/shared";
 import { SaveJobButton } from "./application-controls";
 import styles from "./job-explorer.module.css";
+import { assessJob, fitLabelText } from "@/lib/preferences/evaluate";
+import { hasPreferences, type CareerPreferences } from "@/lib/preferences/schema";
 
 type SearchJob = Pick<DashboardJob, "id" | "title" | "companyName" | "location" | "workPolicy" | "description" | "keywords" | "applyUrl" | "sourceUrl" | "source" | "lastVerifiedAt" | "isOpen" | "needsRecheck"> & { match?: JobMatch };
 type Filters = { query: string; location: string; level: MatchingLevel; showIneligible: boolean };
@@ -24,12 +26,19 @@ function rememberSearch(value: { query: string; location: string }) {
 }
 const eligibilityLabels = { meets_checked: "Checked criteria met", does_not_meet: "Required criterion unmet", needs_review: "Criteria need review" };
 
-export function JobExplorer({ initialJobs, savedJobIds, onAsk }: { initialJobs: DashboardJob[]; savedJobIds: string[]; onAsk: AskAssistant }) {
+export function JobExplorer({ initialJobs, savedJobIds, onAsk, preferences }: { initialJobs: DashboardJob[]; savedJobIds: string[]; onAsk: AskAssistant; preferences?: CareerPreferences }) {
   const [searchedJobs, setJobs] = useState<SearchJob[] | null>(null);
   const allJobs: SearchJob[] = searchedJobs ?? initialJobs.filter((job) => job.match?.level !== "experienced" && job.match?.eligibility !== "does_not_meet");
   // Listings that could not be re-verified as open are not shown as openings.
-  const jobs = allJobs.filter((job) => !job.needsRecheck && job.isOpen !== false);
-  const hiddenStale = allJobs.length - jobs.length;
+  const verified = allJobs.filter((job) => !job.needsRecheck && job.isOpen !== false);
+  const hiddenStale = allJobs.length - verified.length;
+  // Dealbreakers set a role aside with its reason; nothing is dropped silently.
+  const prefs = hasPreferences(preferences) ? preferences : null;
+  const assessed = verified.map((job) => ({ job, assessment: assessJob({ ...job, description: job.description ?? "" }, prefs) }));
+  const setAside = assessed.filter((row) => row.assessment.setAside.length);
+  const kept = assessed.filter((row) => !row.assessment.setAside.length);
+  const jobs = kept.map((row) => row.job);
+  const assessmentOf = new Map(kept.map((row) => [row.job.id, row.assessment]));
   const [shown, setShown] = useState(PAGE_SIZE);
   const [filters, setFilters] = useState<Filters>({ query: "", location: "", level: "student", showIneligible: false });
   const [pending, setPending] = useState<"refresh" | "matches" | null>(null);
@@ -126,10 +135,13 @@ export function JobExplorer({ initialJobs, savedJobIds, onAsk }: { initialJobs: 
     </p>
     <div className="opportunity-grid" aria-busy={pending !== null}>{jobs.slice(0, shown).map((job) => {
       const href = safeApplyUrl(job.applyUrl ?? job.sourceUrl);
+      const assessment = assessmentOf.get(job.id);
       return <article className="opportunity" key={job.id}>
+        {assessment && (prefs || job.match) && <p className={styles.fit} data-label={assessment.label}>{fitLabelText[assessment.label]}{assessment.fits[0] ? <span> · {assessment.fits[0]}</span> : null}</p>}
         <div className="opportunity-company"><div><span>{job.companyName}</span><small>{job.source ?? "Saved role"}{job.lastVerifiedAt ? ` · checked ${new Date(job.lastVerifiedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}` : ""}</small></div></div>
         <h3>{job.title}</h3><p className="job-location">{[job.location, job.workPolicy].filter(Boolean).join(" · ") || "Location not stated"}</p>
         {job.match ? <MatchExplanation match={job.match} /> : <p className={styles.unchecked}>Personal match not checked. Update saved matches to compare your evidence.</p>}
+        {!!assessment?.openQuestions.length && <div className={styles.checkFirst}><strong>Check before applying</strong><ul>{assessment.openQuestions.slice(0, 3).map((question) => <li key={question}>{question}</li>)}</ul></div>}
         {job.keywords.length > 0 && <div className="skill-list">{job.keywords.slice(0, 4).map((skill) => <span key={skill}>{skill}</span>)}</div>}
         <details className="job-details"><summary>Read job description<ArrowUpRight aria-hidden="true" /></summary><div><p>{job.description}</p></div></details>
         <div className="job-live-actions">
@@ -139,6 +151,11 @@ export function JobExplorer({ initialJobs, savedJobIds, onAsk }: { initialJobs: 
         </div>
       </article>;
     })}</div>
+    {setAside.length > 0 && <details className={styles.setAside}>
+      <summary>Set aside {setAside.length} {setAside.length === 1 ? "role" : "roles"} that cross your preferences</summary>
+      <ul>{setAside.map(({ job, assessment }) => <li key={job.id}><strong>{job.title}</strong> · {job.companyName}<span>{assessment.setAside.join("; ")}</span></li>)}</ul>
+      <p>Change your preferences above if one of these should come back.</p>
+    </details>}
     {jobs.length > shown && <div className={styles.more}><button type="button" className="subtle-button" onClick={() => setShown((count) => count + PAGE_SIZE)}>Show {Math.min(PAGE_SIZE, jobs.length - shown)} more</button><span>{shown} of {jobs.length} shown</span></div>}
     {!jobs.length && !pending && <div className="workspace-empty"><h3>{searched && !stale ? "No saved openings match these filters" : "Find your first opening"}</h3><p>{searched && !stale ? "Broaden the role or location, choose all levels, or include unmet criteria. Find real openings can refresh the saved catalog." : "Search by role and location, or update saved matches to check the catalog. You can also add an application you found elsewhere."}</p></div>}
   </div>;

@@ -17,7 +17,12 @@ export function developmentPreviewEnabled() {
 /** The fixture path is an explicit development choice, never the normal account flow. */
 export async function loadDashboardSession(role: DashboardRole, session: DashboardSession | null): Promise<DashboardSnapshot> {
   if (!session) {
-    if (developmentPreviewEnabled()) { const snapshot = demoSnapshot(role); return { ...snapshot, digest: buildDashboardDigest(snapshot) }; }
+    if (developmentPreviewEnabled()) {
+      const base = demoSnapshot(role);
+      // Fictional sample preferences so the preview shows set-aside roles and morning matches.
+      const snapshot = role === "student" ? { ...base, preferences: { locations: ["Bengaluru", "Mumbai"], workPolicies: ["remote", "hybrid"] as ("remote" | "hybrid")[], roles: ["Frontend"], avoidKeywords: ["sales"], avoidCompanies: [] } } : base;
+      return { ...snapshot, digest: buildDashboardDigest(snapshot) };
+    }
     throw new DashboardError("SIGN_IN_REQUIRED", "Sign in to open your placement workspace.", 401);
   }
   try { return await createDashboardStore(getDb()).load(session, role); }

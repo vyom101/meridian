@@ -8,7 +8,7 @@ const dashboardResumeSchema = atsResumeSchema.extend({
   skills_categorized: z.record(z.string().min(1).max(100), z.array(z.string().max(2000)).max(150)).refine((value) => Object.keys(value).length <= 50),
 });
 const resultSchema = z.strictObject({
-  kind: z.enum(["summary", "applications", "opportunities", "contacts", "candidates", "outreach", "cv", "discovery", "help"]),
+  kind: z.enum(["summary", "applications", "opportunities", "contacts", "candidates", "outreach", "cv", "discovery", "help", "preferences"]),
   title: z.string().min(1).max(1000), message: z.string().max(12_000), mode: z.enum(["demo", "live"]),
   items: z.array(z.strictObject({
     id: z.string().max(200), title: z.string().max(2000), subtitle: z.string().max(2000), detail: z.string().max(6000),

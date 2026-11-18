@@ -12,6 +12,7 @@ import { githubEvidenceSchema, staticProfileSchema } from "../agents/cv-generato
 import { repositorySummaryProjection } from "../github/summary";
 import { companyJobScope } from "../jobs/company-scope";
 import { buildDashboardDigest, type StudentSchedule } from "./digest";
+import { createPreferencesStore } from "../preferences/store";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 const { users, applications, jobs, companies, contactsAndAlumni, collegeCompanyOutreach, gmailReceipts, accountAccess, jobSources, campusDrives, applicationWorkspaces } = schema;
@@ -106,6 +107,10 @@ export function createDashboardStore(db: Database) {
       .from(applicationWorkspaces).innerJoin(applications, eq(applications.id, applicationWorkspaces.applicationId))
       .where(and(eq(applications.studentId, actor.id), or(isNotNull(applicationWorkspaces.deadlineAt), isNotNull(applicationWorkspaces.interviewAt)))))
       .map((row) => ({ applicationId: row.applicationId, deadlineAt: row.deadlineAt?.toISOString() ?? null, interviewAt: row.interviewAt?.toISOString() ?? null })) : [];
+    if (role === "student") {
+      // Preferences are optional: a missing table or row must never block the dashboard.
+      try { snapshot.preferences = await createPreferencesStore(db).read(actor.id); } catch { snapshot.preferences = undefined; }
+    }
     snapshot.digest = buildDashboardDigest(snapshot, schedule);
     // Any successful reload can reflect access or drive criteria absent from the displayed rows.
     snapshot.revision = randomUUID();

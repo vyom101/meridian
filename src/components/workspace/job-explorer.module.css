@@ -45,3 +45,13 @@
 .explorer :global(.opportunity) { padding: 18px; }
 .explorer :global(.opportunity h3) { margin-top: 10px; }
 .explorer :global(.job-details > summary) { min-height: 40px; }
+.fit { display: inline-flex; flex-wrap: wrap; gap: 0 4px; margin: 0 0 10px; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--lime, #d5f45b) 55%, transparent); font-size: 12px; font-weight: 750; }
+.fit span { font-weight: 500; }
+.fit[data-label="stretch"] { background: #ece3c8; }
+.checkFirst { margin-top: 12px; padding: 10px 12px; border-left: 3px solid #c99a2e; background: #f6efdc; border-radius: 0 8px 8px 0; font-size: 12px; line-height: 1.55; }
+.checkFirst ul { margin: 4px 0 0; padding-left: 18px; }
+.setAside { margin-top: 18px; padding: 12px 14px; border: 1px dashed #b9bdb0; border-radius: 10px; font-size: 13px; }
+.setAside > summary { min-height: 32px; cursor: pointer; font-weight: 700; }
+.setAside ul { margin: 8px 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.setAside li span { display: block; color: var(--quiet); font-size: 12px; }
+.setAside p { margin: 6px 0 0; color: var(--quiet); font-size: 12px; }

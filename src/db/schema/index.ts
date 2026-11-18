@@ -12,3 +12,4 @@ export * from "./profile-import";
 export * from "./embeddings";
 export * from "./cv-drafts";
 export type * from "./profile-types";
+export * from "./career-preferences";

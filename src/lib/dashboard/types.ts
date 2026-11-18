@@ -40,6 +40,8 @@ export type DashboardSnapshot = {
   applications: DashboardApplication[]; jobs: DashboardJob[]; students: DashboardStudent[];
   /** Proactive brief derived from these authorized records. */
   digest?: import("./digest").DashboardDigest;
+  /** A student's own saved preferences and dealbreakers (student dashboards only). */
+  preferences?: import("../preferences/schema").CareerPreferences;
   companies: DashboardCompany[]; contacts: DashboardContact[]; outreach: DashboardOutreach[]; activity: DashboardActivity[];
 };
 export type DashboardCommandItem = {
@@ -48,7 +50,7 @@ export type DashboardCommandItem = {
   sources?: { url: string; title: string; quote?: string }[];
 };
 export type DashboardCommandResult = {
-  kind: "summary" | "applications" | "opportunities" | "contacts" | "candidates" | "outreach" | "cv" | "discovery" | "help";
+  kind: "summary" | "applications" | "opportunities" | "contacts" | "candidates" | "outreach" | "cv" | "discovery" | "help" | "preferences";
   title: string; message: string; mode: DashboardMode; items: DashboardCommandItem[]; resume?: TailoredCv; proposal?: CampusProposal;
   cvDraft?: {reused:boolean;generatedAt:string;sourceOnly?:boolean};
   /** Present when a follow-up was rewritten into a standalone request. */

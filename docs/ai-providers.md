@@ -2,7 +2,7 @@
 
 Live voice transcription is a separate opt-in Groq Whisper path using `GROQ_API_KEY`; it does not use the chat model. See [voice transcription](voice-transcription.md) for recording consent, quotas, cancellation and data handling.
 
-The configured site uses DeepSeek for CV generation, career Scout, dashboard assistance and combined Scout. CV import and application tracking use Groq. Every agent retains LangChain/LangGraph, the existing prompts, account checks and server-side evidence validation.
+The configured site uses DeepSeek for CV generation, career Scout, dashboard assistance, combined Scout and Gmail application tracking. CV import (filling the profile from an uploaded resume) uses Groq. Every agent retains LangChain/LangGraph, the existing prompts, account checks and server-side evidence validation.
 
 ```text
 AI_PROVIDER=deepseek
@@ -18,7 +18,7 @@ GROQ_MODEL=openai/gpt-oss-20b
 SCOUT_SEARCH_PROVIDER=deepseek
 ```
 
-Per-purpose `AI_*_PROVIDER` settings take precedence over the global provider. With global DeepSeek, tracker/import default to Groq. The onboarding CV importer additionally pins its separately consented Groq destination. Provider-specific model overrides include `DEEPSEEK_CV_MODEL`, `DEEPSEEK_SCOUT_MODEL`, `DEEPSEEK_DASHBOARD_MODEL`, `GROQ_TRACKER_MODEL` and `GROQ_IMPORT_MODEL`. An explicit OpenAI adapter remains available. Missing keys, invalid output or unavailable quota never trigger another provider automatically.
+Per-purpose `AI_*_PROVIDER` settings take precedence over the global provider. With global DeepSeek, only import defaults to Groq. The onboarding CV importer additionally pins its separately consented Groq destination. Provider-specific model overrides include `DEEPSEEK_CV_MODEL`, `DEEPSEEK_SCOUT_MODEL`, `DEEPSEEK_DASHBOARD_MODEL`, `DEEPSEEK_TRACKER_MODEL` and `GROQ_IMPORT_MODEL`. An explicit OpenAI adapter remains available. Missing keys, invalid output or unavailable quota never trigger another provider automatically.
 
 The current DeepSeek default is `deepseek-flash` (V4.1 Flash), with low reasoning effort and a minimum combined output allowance of 8,192 tokens for reasoning plus JSON. It uses the fixed DeepSeek Responses endpoint and JSON Schema, followed by the original Zod and grounding checks. Unsupported transport annotations such as URL `format: uri` are removed; local URL validation remains mandatory. Trusted developer instructions are combined with system instructions because DeepSeek treats developer roles as user roles. Locally executed bound tools still run through LangChain; their complete results are projected as evidence data for DeepSeek because these local steps have no model reasoning turn to replay. Requests use no stored conversation, previous-response reference or tracing. Private workflow calls carry a hash of the authenticated account ID; permissions still come from server-side account checks, never the provider tag. See the official [Responses API](https://api-docs.deepseek.com/guides/responses_api/) and [model pricing](https://api-docs.deepseek.com/quick_start/pricing/), verified 25 October 2026. DeepSeek model, Search and Fetch calls use the API account's balance; no subscription or balance top-up is performed by the app.
 

@@ -20,6 +20,7 @@ import { isSemanticCandidateRequest,isIntelligenceRequest,simpleMatchingRequest,
 import type { CampusProposal } from "../campus/proposals";
 import type { ReviewedCampusScope } from "../campus/store";
 import type { WorkspaceActor } from "../workspace/schemas";
+import { applyPreferencePatch, describePreferences, emptyPreferences, isPreferenceStatement, preferencePatchSchema, type CareerPreferences, type PreferencePatch } from "../preferences/schema";
 
 const stages = ["saved", "applied", "oa_received", "interview_scheduled", "offer_received", "rejected"] as const;
 const outreachStages = ["lead_discovered_in_datalake", "contacted", "jd_shared", "dates_finalized", "drive_completed"] as const;
@@ -38,6 +39,8 @@ export type DashboardCommandModel = {
   /** Rewrites a refinement of earlier requests into one standalone request. */
   rewriteFollowUp?(history: string[], text: string, role: DashboardRole, actorId?: string): Promise<unknown>;
   invokeQuery?<T>(intent: DashboardIntent, execute: () => Promise<T>): Promise<T>;
+  /** Turns a student's plain-words preference statement into a structured change. */
+  extractPreferences?(text: string, current: CareerPreferences, actorId?: string): Promise<unknown>;
 };
 type CommandDependencies = PlacementCommandDependencies & {
   load(role: DashboardRole): Promise<DashboardSnapshot>;
@@ -49,7 +52,20 @@ type CommandDependencies = PlacementCommandDependencies & {
   loadResumeTarget?(studentId: string, jobId: string): Promise<{ title: string; description: string } | null>;
   searchJobs?(userId: string, search: JobSearch): Promise<JobsResponse>;
   proposeCampus?(actor: WorkspaceActor, text: string, scope: ReviewedCampusScope): Promise<CampusProposal>;
+  savePreferences?(studentId: string, value: CareerPreferences): Promise<CareerPreferences>;
 };
+
+/** Provider-free reading of common preference phrasing, used by the fictional preview. */
+export function previewPreferencePatch(text: string): PreferencePatch {
+  const patch: PreferencePatch = { add_locations: [], remove_locations: [], work_policies: null, add_roles: [], remove_roles: [], add_avoid_keywords: [], remove_avoid_keywords: [], add_avoid_companies: [], remove_avoid_companies: [] };
+  const policies = (["remote", "hybrid", "onsite"] as const).filter((policy) => new RegExp(policy === "onsite" ? "\\bon-?site\\b" : `\\b${policy}\\b`, "i").test(text));
+  if (policies.length && /\b(?:only|prefer|want|just)\b/i.test(text)) patch.work_policies = policies;
+  for (const match of text.matchAll(/\b(?:no|avoid|exclude|skip|not)\s+(?:any\s+|more\s+)?([a-z][a-z-]*(?:\s(?!(?:roles?|jobs?|work|positions?)\b)[a-z][a-z-]*)?)(?=\s+(?:roles?|jobs?|work|positions?)\b|\s*(?:[,.;]|$|\band\b))/gi)) {
+    if (!/^(?:remote|hybrid|on-?site)$/i.test(match[1])) patch.add_avoid_keywords.push(match[1].toLowerCase());
+  }
+  for (const match of text.matchAll(/\b(?:in|near|around)\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)/g)) patch.add_locations.push(match[1]);
+  return preferencePatchSchema.parse(patch);
+}
 const blankIntent = (): DashboardIntent => ({ action: "summary", jobQuery: null, stage: null, outreachStage: null, channel: null, location: null, workPolicy: null, terms: [], companyName: null, headcountRange: null, alumniOnly: false, myCollegeOnly: false, seniority: null, minCgpa: null, verifiedCodeOnly: false });
 
 /** Exact built-in UI commands only. Any added wording retains model interpretation. */
@@ -162,6 +178,7 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
     const State = Annotation.Root({
       value: Annotation<unknown>(), request: Annotation<CommandRequest>(), snapshot: Annotation<DashboardSnapshot>(),
       intent: Annotation<DashboardIntent>(), result: Annotation<DashboardCommandResult>(), interpretedAs: Annotation<string | undefined>(),
+      preferenceTurn: Annotation<boolean | undefined>(),
     });
 
     async function resume(snapshot: DashboardSnapshot, { role, text, jobId, forceNewCv=false }: CommandRequest): Promise<DashboardCommandResult> {
@@ -263,6 +280,7 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
       })
       .addNode("interpret", async (state) => {
         const { snapshot, request: { text, role } } = state;
+        if (role === "student" && isPreferenceStatement(text)) return { intent: blankIntent(), preferenceTurn: true };
         if (snapshot.mode === "live" && role !== "student" && isCampusChangeRequest(text)) return { intent: { ...blankIntent(), action: "campus_action" as const } };
         if(isIntelligenceRequest(text))return {intent:{...blankIntent(),action:"intelligence" as const}};
         const semantic=isSemanticCandidateRequest(text);
@@ -299,15 +317,34 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
         const proposal = await dependencies.proposeCampus({ userId: snapshot.viewer.id, role: snapshot.role }, request.text, scope);
         return { result: { kind: "outreach" as const, title: "Review proposed campus change", message: "Review each change before confirming. No message is sent, and nothing changes until you confirm.", mode: "live" as const, items: [], proposal } };
       })
+      .addNode("preferences", async (state) => {
+        const { snapshot, request } = state;
+        const current = snapshot.preferences ?? emptyPreferences();
+        let patch: PreferencePatch;
+        if (snapshot.mode === "demo") patch = previewPreferencePatch(request.text);
+        else {
+          if (!dependencies.model?.extractPreferences || !dependencies.savePreferences) throw new DashboardError("COMMAND_UNAVAILABLE", "Preferences can't be updated right now. Try again shortly.", 503);
+          status("Updating what you want next.");
+          const parsed = preferencePatchSchema.safeParse(await dependencies.model.extractPreferences(request.text, current, snapshot.viewer.id));
+          if (!parsed.success) throw new DashboardError("COMMAND_MODEL_INVALID", "I couldn't read that as a preference. Try something like “only remote or Bengaluru, no sales roles”.", 502);
+          patch = parsed.data;
+        }
+        const next = applyPreferencePatch(current, patch);
+        if (snapshot.mode === "live") await dependencies.savePreferences!(snapshot.viewer.id, next);
+        const lines = describePreferences(next);
+        return { result: { kind: "preferences" as const, title: "What you want next", mode: snapshot.mode,
+          message: `${snapshot.mode === "demo" ? "Preview only: nothing is saved. " : "Saved. "}${lines.length ? "Openings and your morning matches now follow these; roles that cross a dealbreaker are set aside with the reason shown." : "No preferences are saved now."} Tell me any time if something changes.`,
+          items: lines.map((line, index) => ({ id: `preference-${index}`, title: line.slice(0, line.indexOf(":")), subtitle: "", detail: line.slice(line.indexOf(":") + 2) })) } };
+      })
       .addNode("query_records", async (state) => {
         status(state.snapshot.mode === "demo" ? "Filtering fictional sample records." : "Querying your authorized saved records.");
         const query = async () => queryDashboardSnapshot(state.snapshot, state.intent);
         return { result: state.snapshot.mode === "live" && dependencies.model?.invokeQuery ? await dependencies.model.invokeQuery(state.intent, query) : await query() };
       })
       .addEdge(START, "validate_request").addEdge("validate_request", "load_scope").addEdge("load_scope", "resolve_follow_up").addEdge("resolve_follow_up", "interpret")
-      .addConditionalEdges("interpret", (state) => state.intent.action === "campus_action" ? "campus_action" : state.intent.action === "candidate_matching"?"candidate_matching":state.intent.action === "intelligence"?"intelligence":state.intent.action === "cv" ? "resume" : state.snapshot.mode === "live" && state.intent.action === "combined_scout" ? "combined_scout" : state.snapshot.mode === "live" && state.intent.action === "scout" ? "scout" : state.snapshot.mode === "live" && state.intent.action === "job_search" ? "job_search" : "query_records", ["resume", "scout", "job_search", "combined_scout", "query_records","candidate_matching","intelligence", "campus_action"])
+      .addConditionalEdges("interpret", (state) => state.preferenceTurn ? "preferences" : state.intent.action === "campus_action" ? "campus_action" : state.intent.action === "candidate_matching"?"candidate_matching":state.intent.action === "intelligence"?"intelligence":state.intent.action === "cv" ? "resume" : state.snapshot.mode === "live" && state.intent.action === "combined_scout" ? "combined_scout" : state.snapshot.mode === "live" && state.intent.action === "scout" ? "scout" : state.snapshot.mode === "live" && state.intent.action === "job_search" ? "job_search" : "query_records", ["resume", "scout", "job_search", "combined_scout", "query_records","candidate_matching","intelligence", "campus_action", "preferences"])
       .addEdge("resume", END).addEdge("scout", END).addEdge("job_search", END).addEdge("combined_scout", END).addEdge("query_records", END)
-      .addEdge("candidate_matching",END).addEdge("intelligence",END).addEdge("campus_action", END)
+      .addEdge("candidate_matching",END).addEdge("intelligence",END).addEdge("campus_action", END).addEdge("preferences", END)
       .compile();
     const output = await graph.invoke({ value }, { recursionLimit: 8 });
     return output.interpretedAs ? { ...output.result, followUp: { interpretedAs: output.interpretedAs } } : output.result;

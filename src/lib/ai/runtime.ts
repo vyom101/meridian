@@ -33,7 +33,8 @@ type AgentPurpose = "cv" | "scout" | "tracker" | "dashboard" | "import";
 export type AgentProvider = "groq" | "openai" | "deepseek";
 export function readAgentModelConfig(purpose: AgentPurpose, env: Record<string, string | undefined> = process.env) {
   const global = env.AI_PROVIDER || "groq";
-  const defaultProvider = global === "deepseek" && ["tracker", "import"].includes(purpose) ? "groq" : global;
+  // Profile import (reading an uploaded resume) stays on Groq; every other agent follows the global provider.
+  const defaultProvider = global === "deepseek" && purpose === "import" ? "groq" : global;
   const provider = z.enum(["groq", "openai", "deepseek"]).parse(env[`AI_${purpose.toUpperCase()}_PROVIDER`] || defaultProvider);
   const prefix = provider.toUpperCase();
   const keyName = `${prefix}_API_KEY`;
