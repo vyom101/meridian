@@ -37,7 +37,7 @@ export function readAgentModelConfig(purpose: AgentPurpose, env: Record<string, 
   const provider = z.enum(["groq", "openai", "deepseek"]).parse(env[`AI_${purpose.toUpperCase()}_PROVIDER`] || defaultProvider);
   const prefix = provider.toUpperCase();
   const keyName = `${prefix}_API_KEY`;
-  return { provider, apiKey: env[keyName]?.trim() || undefined, keyName, maxRateLimitWaitMs: provider === "groq" && ["scout", "cv"].includes(purpose) ? 75_000 : 0, model: env[`${prefix}_${purpose.toUpperCase()}_MODEL`]?.trim() || env[`${prefix}_MODEL`]?.trim() || (provider === "groq" ? "openai/gpt-oss-20b" : provider === "deepseek" ? "deepseek-flash" : "gpt-5.4-mini") };
+  return { provider, apiKey: env[keyName]?.trim() || undefined, keyName, maxRateLimitWaitMs: provider === "groq" && ["scout", "cv"].includes(purpose) ? 75_000 : provider === "groq" && purpose === "tracker" ? 20_000 : 0, model: env[`${prefix}_${purpose.toUpperCase()}_MODEL`]?.trim() || env[`${prefix}_MODEL`]?.trim() || (provider === "groq" ? "openai/gpt-oss-20b" : provider === "deepseek" ? "deepseek-flash" : "gpt-5.4-mini") };
 }
 
 function groqFetch(options: { fetch?: typeof globalThis.fetch; maxRateLimitWaitMs?: number }): typeof globalThis.fetch {
@@ -48,7 +48,8 @@ function groqFetch(options: { fetch?: typeof globalThis.fetch; maxRateLimitWaitM
     const deadline = Date.now() + budget;
     let response = await send();
     // Long Scout/CV operations can follow up to three explicit provider resets
-    // inside one total deadline. Short tracker/dashboard operations never wait.
+    // inside one total deadline. The inbox tracker waits briefly (a free-tier
+    // per-minute reset); short dashboard operations never wait.
     for (let attempt = 1; response.status === 429 && budget > 0 && attempt < 4; attempt++) {
       const reset = groqRateLimitDelayMs(response.headers);
       // Leave a small margin after fractional/rounded provider reset times.

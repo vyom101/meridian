@@ -16,6 +16,26 @@ export function createJobsService(dependencies: Dependencies) {
   const fetchEmployer = dependencies.fetchEmployer ?? fetchEmployerFeed;
   const fetchSearch = dependencies.fetchSearch ?? fetchSearchPage;
   return {
+    /**
+     * Scheduled re-check of every configured employer board. A board is the
+     * employer's complete list, so roles it no longer lists are closed and drop
+     * out of every student's openings. Search-engine copies are not re-queried
+     * here (they are paid, per-account searches); they expire after 24 hours.
+     */
+    async refreshEmployerBoards(): Promise<{ boards: number; refreshed: number; skipped: number; failed: number }> {
+      const result = { boards: feeds.length, refreshed: 0, skipped: 0, failed: 0 };
+      for (const feed of feeds) {
+        let lease;
+        try {
+          lease = await store.claim(feed.provider, feed.board, null, now());
+          if (!lease) { result.skipped++; continue; }
+          await store.writeBatch(lease, await fetchEmployer(feed), null);
+          result.refreshed++;
+        } catch { result.failed++; }
+        finally { if (lease) { try { await store.release(lease); } catch { /* The lease expires automatically. */ } } }
+      }
+      return result;
+    },
     async list(value: JobSearch): Promise<JobsResponse> {
       return { jobs: await store.querySaved(jobSearchSchema.parse(value)), errors: [], refreshedAt: now().toISOString() };
     },

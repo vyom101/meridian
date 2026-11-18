@@ -3,6 +3,7 @@ import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import { gmailMessageSchema, type GmailMessage } from "../../gmail/client";
 import { TrackerError } from "./errors";
+import { mayBeRecruitment } from "./excerpt";
 import { classificationSchema, stageUpdateSchema, type StageUpdate, type TrackerClassification, type TrackerResult } from "./schemas";
 export type TrackerModel = { classify(message: GmailMessage): Promise<unknown>; upsert(update: StageUpdate, handler: (value: unknown) => Promise<TrackerResult>): Promise<void> };
 const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
@@ -64,7 +65,7 @@ export function createTrackerService({ model, store }: { model: TrackerModel; st
           return { result: await operation };
         })
         .addEdge(START, "validate_event")
-        .addConditionalEdges("validate_event", (state) => state.message.labels.some((label) => ["SENT", "DRAFT", "SPAM", "TRASH"].includes(label)) ? "record_ignored" : "classify", ["record_ignored", "classify"])
+        .addConditionalEdges("validate_event", (state) => state.message.labels.some((label) => ["SENT", "DRAFT", "SPAM", "TRASH"].includes(label)) || !mayBeRecruitment(state.message) ? "record_ignored" : "classify", ["record_ignored", "classify"])
         .addConditionalEdges("classify", (state) => {
           const c = state.classification;
           if (!c.is_recruitment_related) return "record_ignored";

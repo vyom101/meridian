@@ -24,9 +24,14 @@ describe("Gmail progress is distinct from a failure",()=>{
     expect(describeGmailCheckResult(status)).toMatch(/check complete/i);
   });
   it("continues to render real failures as errors",()=>{
+    const html=renderToStaticMarkup(createElement(GmailStatusNotice,{code:"TRACKER_AUTH_FAILED"}));
+    expect(isGmailProgress("TRACKER_AUTH_FAILED")).toBe(false);
+    expect(html).toContain("form-error");expect(html).toContain("AI provider credentials");
+  });
+  it("shows a provider per-minute limit as catch-up progress, not a failure",()=>{
     const html=renderToStaticMarkup(createElement(GmailStatusNotice,{code:"TRACKER_RATE_LIMITED"}));
-    expect(isGmailProgress("TRACKER_RATE_LIMITED")).toBe(false);
-    expect(html).toContain("form-error");expect(html).toContain("AI classification limit");
+    expect(isGmailProgress("TRACKER_RATE_LIMITED")).toBe(true);
+    expect(html).not.toContain("form-error");expect(html).toContain("Catching up");
   });
   it("offers fresh Gmail consent for expired access without asking to disconnect the saved cursor",()=>{
     const html=renderToStaticMarkup(createElement(GmailStatusNotice,{code:"GMAIL_AUTH_EXPIRED"}));

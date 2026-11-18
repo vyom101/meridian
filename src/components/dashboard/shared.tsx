@@ -100,12 +100,14 @@ export function ApplicationList({ snapshot, showStudent = false, onAsk }: { snap
 export function RoleList({ jobs, mode, onAsk, allowCv = false }: { jobs: DashboardJob[]; mode: DashboardMode; onAsk: AskAssistant; allowCv?: boolean }) {
   const [channel, setChannel] = useState<"all" | "on_campus_tpo" | "direct_off_campus">("all");
   const rows = jobs.filter((job) => channel === "all" || job.channel === channel);
+  const [shown, setShown] = useState(6);
   return <><div className="segmented-control" role="group" aria-label="Filter opportunities by channel">{([{ key: "all", label: "All roles" }, { key: "on_campus_tpo", label: "Campus" }, { key: "direct_off_campus", label: "Direct" }] as const).map((item) => <button type="button" key={item.key} aria-pressed={channel === item.key} onClick={() => setChannel(item.key)}>{item.label}</button>)}</div>
-    <div className="opportunity-grid">{rows.map((job) => <article className="opportunity" key={job.id}>
+    <div className="opportunity-grid">{rows.slice(0, shown).map((job) => <article className="opportunity" key={job.id}>
       <div className="opportunity-heading"><div className="opportunity-company"><CompanyMark name={displayName(job.companyName, mode)} /><div><span>{displayName(job.companyName, mode)}</span><small>{channelLabel(job.channel)}</small></div></div><h3>{job.title}</h3></div>
       <div className="opportunity-content"><p className="job-location">{[job.location, job.workPolicy].filter(Boolean).join(" · ") || "Location not shared"}</p><div className="skill-list">{job.keywords.slice(0, 4).map((keyword) => <span key={keyword}>{keyword}</span>)}</div></div>
       <details className="job-details"><summary>Role details<ChevronDown aria-hidden="true" /></summary><div><p>{displayName(job.description, mode)}</p>{allowCv && <button type="button" className="primary-button" onClick={() => onAsk(`Tailor my CV for ${job.title}`, job.id)}>Tailor my CV<ArrowUpRight aria-hidden="true" /></button>}</div></details>
     </article>)}</div>
+    {rows.length > shown && <div className="opportunity-more"><button type="button" className="subtle-button" onClick={() => setShown((count) => count + 6)}>Show {Math.min(6, rows.length - shown)} more</button><span>{shown} of {rows.length} shown</span></div>}
     {!rows.length && <EmptyState title={jobs.length ? "No roles in this channel" : "New roles start here"} action={channel !== "all" ? <button className="text-action" type="button" onClick={() => setChannel("all")}>Show all roles<ArrowRight aria-hidden="true" /></button> : undefined}>{jobs.length ? "Switch to all roles to see the opportunities available." : "Roles will appear here when they are added to your placement workspace."}</EmptyState>}
   </>;
 }

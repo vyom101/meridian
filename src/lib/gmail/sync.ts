@@ -50,6 +50,8 @@ export function createGmailSync({ store, client, tracker, decrypt, maxMessagesPe
         }
         messages.sort((left, right) => left.receivedAt.getTime() - right.receivedAt.getTime());
         for (const message of messages) {
+          // Leave room for one more message's AI call (including a short provider wait) inside the function limit.
+          if (message !== messages[0] && Date.now() - startedAt > timeBudgetMs) throw new TrackerError("GMAIL_BATCH_PENDING", "More mailbox work remains; retry from the saved cursor.");
           await store.renewLease(claim.studentId, claim.leaseId);
           try { await tracker.processMessage(claim.studentId, claim.leaseId, message); }
           catch(error) {

@@ -60,7 +60,7 @@ function serviceFixture(mailboxEmail = account.email) {
 }
 
 describe("Gmail connection and polling boundaries", () => {
-  it.each(["GMAIL_BATCH_PENDING","GMAIL_BUSY","GMAIL_HISTORY_PENDING"])("returns fresh progress rather than an HTTP failure for %s",async(code)=>{
+  it.each(["GMAIL_BATCH_PENDING","GMAIL_BUSY","GMAIL_HISTORY_PENDING","TRACKER_RATE_LIMITED"])("returns fresh progress rather than an HTTP failure for %s",async(code)=>{
     const f=serviceFixture();
     f.sync.mockRejectedValue(new TrackerError(code,"Internal progress"));
     f.store.status.mockResolvedValue({connected:true,emailAddress:account.email,mode:"poll",resyncRequired:false,lastErrorCode:code,recentEvents:[{messageId:"reviewed",outcome:"needs_review",notification:"Review the email",applicationId:null,createdAt:new Date().toISOString()}]});
@@ -72,10 +72,10 @@ describe("Gmail connection and polling boundaries", () => {
     expect(f.store.failed).toHaveBeenCalledWith(studentId,code);
   });
   it("still returns a failed request for actual classification errors",async()=>{
-    const f=serviceFixture();f.sync.mockRejectedValue(new TrackerError("TRACKER_RATE_LIMITED","AI request limit reached"));
+    const f=serviceFixture();f.sync.mockRejectedValue(new TrackerError("TRACKER_AUTH_FAILED","AI provider credentials rejected"));
     const handlers=createGmailHandlers({config:()=>config,requireSession:async()=>account,service:()=>f.service});
     const response=await handlers.sync(new Request(`${config.appUrl}/api/integrations/gmail/sync`,{method:"POST",headers:{origin:config.appUrl}}));
-    expect(response.status).toBe(502);expect(await response.json()).toMatchObject({error:{code:"TRACKER_RATE_LIMITED"}});
+    expect(response.status).toBe(502);expect(await response.json()).toMatchObject({error:{code:"TRACKER_AUTH_FAILED"}});
   });
   it("preserves a pending batch as a retryable result for the scheduler and push paths",async()=>{
     const f=serviceFixture();f.sync.mockRejectedValue(new TrackerError("GMAIL_BATCH_PENDING","More work remains"));

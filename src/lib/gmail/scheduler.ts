@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 
-export function createGmailSchedulerHandler({ secret, sync }: { secret(): string | undefined; sync(): Promise<{ attempted: number; checked: number; pending: number; failed: number }> }) {
+/** A Vercel Cron entry point: only a request carrying the CRON_SECRET bearer token runs the job. */
+export function createGmailSchedulerHandler<T extends object>({ secret, sync }: { secret(): string | undefined; sync(): Promise<T> }) {
   return async (request: Request) => {
     const key = secret();
     const headers = { "cache-control": "no-store" };

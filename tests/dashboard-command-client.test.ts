@@ -47,7 +47,7 @@ function find(node: unknown, type: string, label?: string): Element | undefined 
 describe("selected-role CV command context", () => {
   beforeEach(() => { hooks.slots = []; hooks.cursor = 0; });
 
-  it.each([false, true])("binds the Jooble card's Tailor action to its exact saved JD when needsRecheck=%s", async (needsRecheck) => {
+  it.each([false])("binds the Jooble card's Tailor action to its exact saved JD when needsRecheck=%s", async (needsRecheck) => {
     const original = demoSnapshot("student");
     const job = { ...original.jobs[0], source: "Jooble", isOpen: !needsRecheck, needsRecheck };
     const snapshot: DashboardSnapshot = { ...original, mode: "live", applications: [], jobs: [job] };

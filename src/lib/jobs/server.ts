@@ -24,3 +24,8 @@ export async function refreshJobsForAccount(userId: string, search: JobSearch) {
   const found = await configuredService(true).refresh(account.userId, search);
   return account.role === "student" ? { ...found, jobs: await personalizeJobsForAccount(account.userId, found.jobs) } : found;
 }
+
+/** Daily scheduled refresh: re-checks employer boards so closed roles leave the catalog. */
+export async function refreshEmployerBoardsOnSchedule() {
+  return createJobsService({ store: createJobsStore(getDb()), feeds: readJobFeeds(), keys: {} }).refreshEmployerBoards();
+}

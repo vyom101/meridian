@@ -50,15 +50,17 @@ export function createJobsStore(db: JobsDatabase) {
       });
     },
 
-    async claim(provider: PublicJobProvider, board: string, userId: string, now: Date): Promise<JobLease | null> {
-      providerSchema.parse(provider); boardSchema.parse(board); z.uuid().parse(userId); z.date().parse(now);
+    /** userId is null only for the scheduled refresh, which may only re-check employer boards (never paid search providers). */
+    async claim(provider: PublicJobProvider, board: string, userId: string | null, now: Date): Promise<JobLease | null> {
+      providerSchema.parse(provider); boardSchema.parse(board); z.uuid().nullable().parse(userId); z.date().parse(now);
+      if (userId === null && isSearch(provider)) throw new JobsError("JOB_ACCOUNT_REQUIRED", "Search providers are only queried for a signed-in account.", 401);
       return db.transaction(async (tx) => {
         await tx.execute(sql`SET LOCAL statement_timeout = '10000ms'`);
         const table = schema.jobFeedBoards;
         await tx.insert(table).values({ provider, board }).onConflictDoNothing();
         const [row] = await tx.select().from(table).where(and(eq(table.provider, provider), eq(table.board, board))).for("update");
         if (!row || (row.leaseUntil && row.leaseUntil > now) || (row.lastSucceededAt && now.getTime() - row.lastSucceededAt.getTime() < 15 * 60_000) || (row.lastAttemptedAt && now.getTime() - row.lastAttemptedAt.getTime() < 60_000)) return null;
-        if (isSearch(provider)) {
+        if (isSearch(provider) && userId) {
           const usage = schema.jobDiscoveryUsage;
           await tx.insert(usage).values({ userId, minuteStartedAt: now, dayStartedAt: now }).onConflictDoNothing();
           const [current] = await tx.select().from(usage).where(eq(usage.userId, userId)).for("update");
@@ -78,8 +80,8 @@ export function createJobsStore(db: JobsDatabase) {
       await db.update(schema.jobFeedBoards).set({ leaseId: null, leaseUntil: null }).where(and(eq(schema.jobFeedBoards.provider, lease.provider), eq(schema.jobFeedBoards.board, lease.board), eq(schema.jobFeedBoards.leaseId, lease.leaseId)));
     },
 
-    async writeBatch(lease: JobLease, batch: JobBatch, userId: string): Promise<void> {
-      z.uuid().parse(userId); providerSchema.parse(batch.provider); boardSchema.parse(batch.board); z.date().parse(batch.fetchedAt);
+    async writeBatch(lease: JobLease, batch: JobBatch, userId: string | null): Promise<void> {
+      z.uuid().nullable().parse(userId); providerSchema.parse(batch.provider); boardSchema.parse(batch.board); z.date().parse(batch.fetchedAt);
       if (lease.provider !== batch.provider || lease.board !== batch.board || batch.jobs.length > 1000) throw new JobsError("JOB_BATCH_INVALID", "The job source returned an invalid batch.", 502);
       const unique = new Map(batch.jobs.map((job) => [job.externalId, { ...job, applyUrl: publicHttpsUrl(job.applyUrl), sourceUrl: publicHttpsUrl(job.sourceUrl), canonical: canonicalApplyUrl(job.applyUrl) }]));
       await db.transaction(async (tx) => {
@@ -89,7 +91,7 @@ export function createJobsStore(db: JobsDatabase) {
         const boards = schema.jobFeedBoards, sources = schema.jobSources, jobs = schema.jobs, companies = schema.companies;
         const [board] = await tx.select().from(boards).where(and(eq(boards.provider, lease.provider), eq(boards.board, lease.board))).for("update");
         if (!board || board.leaseId !== lease.leaseId || !board.leaseUntil || board.leaseUntil <= batch.fetchedAt) throw new JobsError("JOB_REFRESH_EXPIRED", "The refresh expired. Retry to load current jobs.", 409);
-        const [actor] = await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, userId)).limit(1);
+        const [actor] = userId ? await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, userId)).limit(1) : [{ id: null }];
         if (!actor) throw new JobsError("JOB_ACCOUNT_REQUIRED", "Sign in before refreshing jobs.", 401);
         const companyIds = new Map<string, string>();
         for (const job of [...unique.values()].sort((a, b) => a.canonical.localeCompare(b.canonical))) {

@@ -5,7 +5,7 @@ import { jobSearchSchema } from "./config";
 import type { createJobsService } from "./service";
 import { JobsError } from "./types";
 
-type JobService = ReturnType<typeof createJobsService>;
+type JobService = Pick<ReturnType<typeof createJobsService>, "list" | "refresh">;
 const headers = { "Cache-Control": "private, no-store, max-age=0", Vary: "Cookie", "X-Content-Type-Options": "nosniff" };
 
 async function readSearchBody(request: Request) {

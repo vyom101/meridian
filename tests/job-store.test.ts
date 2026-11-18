@@ -59,6 +59,17 @@ describe("persisted job ingestion and read-through", () => {
     expect(await titles("golang")).toEqual(["Platform Engineer"]);
     expect(await titles("go")).toEqual(["Platform Engineer"]);
   });
+  it("scheduled refresh closes roles the employer board no longer lists, without a signed-in user", async () => {
+    await save(batch([job("a"), job("b")]));
+    const service = createJobsService({ store, feeds: [feed], keys: {}, now: () => later, fetchEmployer: async () => batch([job("a")], later) });
+    expect(await service.refreshEmployerBoards()).toEqual({ boards: 1, refreshed: 1, skipped: 0, failed: 0 });
+    expect((await store.querySaved({})).map((row) => row.title)).toEqual(["Engineer a"]);
+    // The board's 15-minute cooldown stops a second run from re-fetching immediately.
+    expect(await service.refreshEmployerBoards()).toEqual({ boards: 1, refreshed: 0, skipped: 1, failed: 0 });
+  });
+  it("never runs a paid search provider without a signed-in user", async () => {
+    await expect(store.claim("jooble", "query", null, now)).rejects.toMatchObject({ code: "JOB_ACCOUNT_REQUIRED" });
+  });
   it("closes absent jobs only for a fully successful complete employer board", async () => {
     await save(batch([job("a"), job("b")]));
     const service = createJobsService({ store, feeds: [feed], keys: {}, now: () => later, fetchEmployer: async () => { throw new Error("network failure private-key"); } });

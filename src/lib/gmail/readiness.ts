@@ -60,7 +60,7 @@ export function describeGmailTracking(status: GmailConnectionStatus, now = new D
 
 /** Render only trusted error categories, never an upstream error's contents. */
 export function isGmailProgress(code:string|null|undefined) {
-  return !!code&&["GMAIL_BATCH_PENDING","GMAIL_BUSY","GMAIL_HISTORY_PENDING"].includes(code);
+  return !!code&&["GMAIL_BATCH_PENDING","GMAIL_BUSY","GMAIL_HISTORY_PENDING","TRACKER_RATE_LIMITED"].includes(code);
 }
 
 export function describeGmailCheckResult(status:GmailConnectionStatus) {
@@ -76,7 +76,7 @@ export function describeGmailIssue(code: string) {
   if (code === "GMAIL_BATCH_PENDING") return "Catching up with your inbox in small batches. Some emails have been checked; more remain. Keep this dashboard open to continue automatically every minute.";
   if (code === "GMAIL_BUSY") return "A Gmail check is already running. Keep this dashboard open; the next automatic check will continue when it finishes.";
   if (code === "GMAIL_HISTORY_PENDING") return "Waiting for Google to make the latest inbox updates available. Keep this dashboard open; it will try again automatically in about a minute.";
-  if (code === "TRACKER_RATE_LIMITED") return "Gmail is connected. The AI classification limit was reached; unprocessed messages remain pending until the limit resets.";
+  if (code === "TRACKER_RATE_LIMITED") return "Catching up with your inbox. The AI provider’s per-minute limit was reached, so the rest will be checked automatically in about a minute while this dashboard is open. Nothing is lost and no stage was guessed.";
   if (code === "TRACKER_AUTH_FAILED") return "Gmail is connected. An administrator needs to check the AI provider credentials and model access.";
   if (code === "TRACKER_INPUT_TOO_LARGE") return "A message exceeds the AI provider's request limit. It remains pending; an administrator needs to review the tracker input budget.";
   if (code === "UNSUPPORTED_CLASSIFICATION") return "An email's suggested stage did not match its evidence. Check new email again to record it for manual review and continue tracking; no unverified stage will be saved.";

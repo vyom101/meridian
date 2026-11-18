@@ -40,3 +40,8 @@
   .filters > button { width: 100%; justify-content: center; }
   .evidence > summary > span { display: block; margin-left: 15px; }
 }
+.more { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: center; margin-top: 18px; color: var(--quiet); font-size: 12px; }
+@media (min-width: 1280px) { .explorer :global(.opportunity-grid) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.explorer :global(.opportunity) { padding: 18px; }
+.explorer :global(.opportunity h3) { margin-top: 10px; }
+.explorer :global(.job-details > summary) { min-height: 40px; }

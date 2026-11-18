@@ -3,5 +3,13 @@
   "framework": "nextjs",
   "buildCommand": "npm run build && npm run embeddings:check",
   "installCommand": "ONNXRUNTIME_NODE_INSTALL=skip npm ci",
-  "regions": ["sin1"]
+  "regions": [
+    "sin1"
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/jobs",
+      "schedule": "30 0 * * *"
+    }
+  ]
 }
