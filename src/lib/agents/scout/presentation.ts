@@ -30,21 +30,32 @@ export function scoutContactItem(card: ScoutCard, alumni = false): DashboardComm
     recordKind: alumni ? "alumni" : "contact", matchStatus: "exact", ...(card.action ? { href: card.action.url } : {}), sources: scoutResultSources(card),
   };
 }
+/** "Email: …" first, else "LinkedIn", so a student always has an outreach channel to act on. */
+function contactLine(card: ScoutCard) {
+  const how = card.action?.type === "email" ? `email ${card.action.url.replace(/^mailto:/i, "")}` : card.action ? "LinkedIn" : "no outreach channel yet";
+  return `${card.contact_name}${card.title ? ` (${card.title})` : ""} · ${how}`;
+}
 export function formatCombinedScoutResult(found: CombinedScoutResult): DashboardCommandResult {
+  // Contacts at employers whose size or startup status isn't published are still useful:
+  // show them, clearly marked, rather than hiding who to contact.
+  const exactIds = new Set([...found.contacts, ...found.jobs.flatMap((entry) => entry.contacts)].map((card) => card.contact_id));
+  const reviewContacts = [...new Map(found.uncertain.flatMap(({ company }) => company?.contact_id && company.action && !exactIds.has(company.contact_id) ? [[company.contact_id, company] as const] : [])).values()];
   const items: DashboardCommandItem[] = [
     ...found.jobs.map(({ job, company, contacts }): DashboardCommandItem => ({
       id: job.id, title: job.title, subtitle: job.companyName,
-      detail: `${job.location ?? "Location unknown"} · ${job.workPolicy ?? "Work policy unknown"} · ${company.headcount_range ?? "Size unknown"}${contacts.length ? ` · Contact: ${contacts.map((card) => card.contact_name).join(", ")}` : ""}`,
+      detail: `${job.location ?? "Location unknown"} · ${job.workPolicy ?? "Work policy unknown"} · ${company.headcount_range ?? "Size unknown"}${contacts.length ? ` · Contact: ${contacts.map(contactLine).join("; ")}` : ""}`,
       badge: "Job match", recordKind: "job", matchStatus: "exact", href: job.applyUrl,
       sources: [{ url: job.sourceUrl, title: job.source }, ...scoutResultSources(company)].slice(0, 6),
     })),
-    ...found.contacts.map((card) => scoutContactItem(card)), ...found.alumni.map((card) => scoutContactItem(card, true)),
+    ...[...new Map([...found.contacts, ...found.jobs.flatMap((entry) => entry.contacts)].map((card) => [card.contact_id, card])).values()].map((card) => scoutContactItem(card)),
+    ...found.alumni.map((card) => scoutContactItem(card, true)),
     ...found.uncertain.map(({ job, company, reasons }, index): DashboardCommandItem => ({
-      id: job?.id ?? `review:${company?.company_id ?? index}`, title: job?.title ?? company?.company_name ?? "Saved related record",
-      subtitle: job?.companyName ?? company?.company_name ?? "Unverified criteria", detail: reasons.join(" "),
+      id: job?.id ?? `review:${company?.company_id ?? index}:${company?.contact_id ?? ""}`, title: job?.title ?? company?.company_name ?? "Saved related record",
+      subtitle: job?.companyName ?? company?.company_name ?? "Unverified criteria", detail: `${company?.contact_id && company.action ? `Contact: ${contactLine(company)}. ` : ""}${reasons.join(" ")}`,
       badge: "Needs review · not an exact match", recordKind: job ? "job" : "company", matchStatus: "needs_review",
       ...(job ? { href: job.applyUrl } : {}), sources: [...(job ? [{ url: job.sourceUrl, title: job.source }] : []), ...(company ? scoutResultSources(company) : [])].slice(0, 6),
     })),
+    ...reviewContacts.map((card) => ({ ...scoutContactItem(card), id: `review-contact:${card.company_id}:${card.contact_id}`, badge: `${card.action?.type === "email" ? "Published work email" : "LinkedIn contact"} · company criteria need review`, matchStatus: "needs_review" as const })),
     ...scoutUnverifiedItems(found.unverified_leads),
   ];
   return {

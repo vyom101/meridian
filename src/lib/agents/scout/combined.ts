@@ -97,7 +97,9 @@ function classify(plan: CombinedScoutIntent, cards: ScoutCard[], jobs: PublicJob
   for (const job of jobs.filter((job) => job.isOpen)) {
     if (plan.company_filters.company_location && job.location && !words(job.location, plan.company_filters.company_location)) continue;
     if (plan.company_filters.work_policy && job.workPolicy && job.workPolicy !== plan.company_filters.work_policy) continue;
-    const matches = validCards.filter((card) => card.company_id === job.companyId);
+    // Search-engine listings create a bare employer record; Scout's sourced record for the
+    // same employer has its own id, so link by name as well.
+    const matches = validCards.filter((card) => card.company_id === job.companyId || matchesCompanyName(card.company_name, job.companyName));
     const company = matches[0];
     const unknown = company ? companyAssessment(company, plan).unknown : ["This saved job is not linked to a company with verified search criteria."];
     if (plan.company_filters.company_location && !job.location) unknown.push("The job location is not published.");
@@ -108,7 +110,7 @@ function classify(plan: CombinedScoutIntent, cards: ScoutCard[], jobs: PublicJob
     else exactJobs.push({ job, company, contacts: companyContacts });
   }
   for (const card of validCards) {
-    if (jobs.some((job) => job.companyId === card.company_id)) continue;
+    if (jobs.some((job) => job.companyId === card.company_id || matchesCompanyName(card.company_name, job.companyName))) continue;
     const assessment = companyAssessment(card, plan);
     if (assessment.unknown.length) uncertain.push({ company: card, reasons: assessment.unknown });
   }
@@ -126,7 +128,7 @@ export function createCombinedScoutService(dependencies: Dependencies) {
     let unverified: UnverifiedScoutLead[] = [];
     const publicPages: Parameters<typeof unverifiedSourceLeads>[0] = [];
     const scout = createScoutService({ store, model, onProgress: dependencies.onProgress, discovery: { async search(text) {
-      if (publicUnavailable || searches >= 4) { limited = true; return []; }
+      if (publicUnavailable || searches >= 7) { limited = true; return []; }
       searches++;
       try { const pages = await dependencies.discovery.search(text); publicPages.push(...pages); return pages; }
       catch (error) { publicUnavailable = true; throw error; }
@@ -177,7 +179,8 @@ export function createCombinedScoutService(dependencies: Dependencies) {
         if (classify(plan, initialCards, initialJobs).jobs.length >= 5) return {};
         jobDiscoveryAttempted = true;
         try {
-          const found = await dependencies.jobs.refresh(userId, { ...searchFor(plan), query: plan.job_query ?? "jobs" });
+          // "All jobs at startups" names no role: search for startup listings rather than the word "jobs".
+          const found = await dependencies.jobs.refresh(userId, { ...searchFor(plan), query: plan.job_query ?? (plan.startup_only ? "startup" : "jobs") });
           reasons.push(...found.errors); // Results are deliberately ignored: final database reads are authoritative.
         } catch (error) {
           if (error instanceof JobsError && error.code !== "JOB_SAVE_FAILED") { reasons.push(error.message); limited = true; }
@@ -192,6 +195,23 @@ export function createCombinedScoutService(dependencies: Dependencies) {
         const retrievalQuery = [plan.company_name, plan.company_filters.company_location, plan.company_filters.work_policy,
           plan.company_filters.industry, plan.startup_only ? "startup" : "company", "careers official website"].filter(Boolean).join(" ");
         await discover(plan.company_filters, plan.alumni_filters ? 2 : 4, retrievalQuery);
+        return {};
+      })
+      .addNode("enrich_job_employers", async ({ plan }) => {
+        // "Who do I contact" for the jobs found: look up the employers themselves (size,
+        // startup status, work policy and a sourced contact), up to three, one search each.
+        if (!plan.contact_required && !plan.company_filters.headcount_range && !plan.startup_only) return {};
+        const city = plan.company_filters.company_location;
+        const known = await readLake({ ...plan.company_filters, headcount_range: null, work_policy: null, industry: null });
+        const employers = [...new Map((await readJobs(plan)).filter((job) => job.isOpen && (!city || !job.location || words(job.location, city)))
+          .map((job) => [plain(job.companyName), job.companyName])).values()]
+          .filter((name) => !known.some((card) => matchesCompanyName(card.company_name, name) && card.contact_id && card.action))
+          .slice(0, 3);
+        for (const name of employers) {
+          dependencies.onProgress?.(`Looking up ${name}: size, startup status and who to contact.`);
+          await discover({ ...plan.company_filters, company_name: name, headcount_range: null, work_policy: null, industry: null }, 1,
+            [`"${name}"`, city, plan.startup_only ? "startup" : null, "employees founder HR recruiter"].filter(Boolean).join(" "));
+        }
         return {};
       })
       .addNode("discover_alumni_alternative", async ({ plan }) => { if (plan.alumni_filters) await discover(plan.alumni_filters, 2); return {}; })
@@ -216,8 +236,8 @@ export function createCombinedScoutService(dependencies: Dependencies) {
         return { result: { ...matched, alumni: dedupe(verifiedAlumni), ...(unverified.length ? { unverified_leads: unverified } : {}), reasons: [...new Set(reasons)].slice(0, 24), used_external_search: searches > 0 || jobDiscoveryAttempted, discovery_limited: limited || !!unverified.length, status: hasResults ? incomplete ? "partial" : "complete" : "empty" } satisfies CombinedScoutResult };
       })
       .addEdge(START, "validate_actor").addEdge("validate_actor", "parse_combined_criteria").addEdge("parse_combined_criteria", "query_lake_first")
-      .addEdge("query_lake_first", "discover_jobs").addEdge("discover_jobs", "discover_companies_contacts").addEdge("discover_companies_contacts", "discover_alumni_alternative")
+      .addEdge("query_lake_first", "discover_jobs").addEdge("discover_jobs", "discover_companies_contacts").addEdge("discover_companies_contacts", "enrich_job_employers").addEdge("enrich_job_employers", "discover_alumni_alternative")
       .addEdge("discover_alumni_alternative", "final_saved_reads").addEdge("final_saved_reads", "respond_saved_evidence").addEdge("respond_saved_evidence", END).compile();
-    return (await graph.invoke({}, { recursionLimit: 12 })).result;
+    return (await graph.invoke({}, { recursionLimit: 14 })).result;
   } };
 }

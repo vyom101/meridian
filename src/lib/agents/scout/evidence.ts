@@ -151,6 +151,7 @@ export function titleSupportsSeniority(title: string, level: string) {
   const isVp = /\b(?:vp|vice[ -]+president)\b/i.test(title);
   if (/\b(?:chief|c[etfomiphrs]o|founder|co-founder|owner)\b/i.test(title) || (!isVp && /\bpresident\b/i.test(title))) return level === "cxo";
   if (isVp) return level === "vp";
-  const ordered: [string, RegExp][] = [["director", /\bdirector\b/i], ["manager", /\b(?:manager|head|lead)\b/i], ["recruiter", /\b(?:recruiter|recruitment|talent|human resources|hr)\b/i], ["ic", /\b(?:engineer|developer|analyst|designer|associate|specialist|scientist|consultant)\b/i]];
+  // Hiring roles count as recruiters for outreach even when titled "HR Manager", "Head of Talent" or "Talent Acquisition Lead".
+  const ordered: [string, RegExp][] = [["recruiter", /\b(?:recruiter|recruitment|recruiting|talent|human resources|hr|people operations)\b/i], ["director", /\bdirector\b/i], ["manager", /\b(?:manager|head|lead)\b/i], ["ic", /\b(?:engineer|developer|analyst|designer|associate|specialist|scientist|consultant)\b/i]];
   return ordered.find(([, pattern]) => pattern.test(title))?.[0] === level;
 }
