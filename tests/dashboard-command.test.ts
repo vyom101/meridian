@@ -227,16 +227,17 @@ describe("dashboard command queries", () => {
   it("binds conversational job discovery to the saved account and returns persisted openings", async () => {
     const snapshot: DashboardSnapshot = { ...demoSnapshot("student"), mode: "live", jobs: [] };
     const intent = { ...parseDemoDashboardIntent("Find hybrid React jobs in Mumbai", snapshot), action: "job_search", jobQuery: "React developer" };
-    let request: unknown;
+    const requests: unknown[] = [];
     const live = createDashboardCommandService({ load: async () => snapshot,
       model: { parseIntent: async () => intent },
       searchJobs: async (userId, search) => {
-        request = { userId, ...search };
+        requests.push({ userId, ...search });
         return { jobs: [{ id: "40000000-0000-4000-8000-000000000099", companyId: snapshot.companies[0].id, title: "React Developer", companyName: "Verified employer", description: "Build web applications", keywords: ["React"], location: "Mumbai", workPolicy: "hybrid", applyUrl: "https://careers.example/react", sourceUrl: "https://careers.example/react", source: "Jooble", lastVerifiedAt: new Date().toISOString(), isOpen: true }], errors: [], refreshedAt: new Date().toISOString() };
       },
     });
     const result = await live.run({ role: "student", text: "Find hybrid React jobs in Mumbai" });
-    expect(request).toEqual({ userId: snapshot.viewer.id, query: "React developer", location: "Mumbai" });
+    // The city search comes first; with fewer than five suitable results it broadens once, without the city.
+    expect(requests).toEqual([{ userId: snapshot.viewer.id, query: "React developer", location: "Mumbai" }, { userId: snapshot.viewer.id, query: "React developer" }]);
     expect(result.kind).toBe("opportunities");
     expect(result.items).toEqual([expect.objectContaining({ id: "40000000-0000-4000-8000-000000000099", title: "React Developer", href: "https://careers.example/react", badge: "Jooble" })]);
     expect(result.mode).toBe("live");

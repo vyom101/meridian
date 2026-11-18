@@ -22,7 +22,7 @@ export async function refreshJobsForAccount(userId: string, search: JobSearch) {
   const account = await requireWorkspaceSession();
   if (account.userId !== userId) throw new JobsError("JOB_ACCOUNT_MISMATCH", "Search jobs from your signed-in workspace.", 403);
   const found = await configuredService(true).refresh(account.userId, search);
-  return account.role === "student" ? { ...found, jobs: await personalizeJobsForAccount(account.userId, found.jobs) } : found;
+  return account.role === "student" ? { ...found, jobs: await personalizeJobsForAccount(account.userId, found.jobs, { query: search.query }) } : found;
 }
 
 /** Daily scheduled refresh: re-checks employer boards so closed roles leave the catalog. */

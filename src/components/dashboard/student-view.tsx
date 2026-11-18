@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { PreferencesPanel } from "@/components/workspace/preferences-panel";
 import { applicationCounts, displayName } from "@/lib/dashboard/presentation";
 import type { DashboardSnapshot } from "@/lib/dashboard/types";
-import { JobExplorer } from "@/components/workspace/job-explorer";
+import { JobExplorer, suggestedSearches } from "@/components/workspace/job-explorer";
 import { sameAlumniCollege } from "@/lib/agents/scout/college";
 import { ManualApplicationForm } from "@/components/workspace/application-controls";
 import { CampusWorkspacePanel } from "@/components/campus/campus-workspace";
@@ -23,7 +23,7 @@ export function StudentView({ snapshot, onAsk }: { snapshot: DashboardSnapshot; 
     <div className="dashboard-columns"><div className="dashboard-main-column"><ApplicationList snapshot={snapshot} onAsk={onAsk} />
       {snapshot.mode === "live" && <ManualApplicationForm />}
       {snapshot.mode === "live" && <CampusWorkspacePanel role="student" onAsk={onAsk} />}
-      <section className="opportunities-section" id="opportunities"><SectionHeading title="Find your next opening" description={snapshot.mode === "live" ? "Real postings, with their original sources and application links." : "Campus and direct roles worth a closer look."} />{snapshot.mode === "live" ? <><PreferencesPanel preferences={snapshot.preferences} mode={snapshot.mode} onAsk={onAsk} /><JobExplorer initialJobs={opportunities.filter((job) => job.isOpen !== false || job.needsRecheck)} savedJobIds={[...appliedJobs].filter((id): id is string => id !== null)} onAsk={onAsk} preferences={snapshot.preferences} /></> : <><PreferencesPanel preferences={snapshot.preferences} mode={snapshot.mode} onAsk={onAsk} /><RoleList jobs={opportunities} mode={snapshot.mode} onAsk={onAsk} allowCv /></>}</section>
+      <section className="opportunities-section" id="opportunities"><SectionHeading title="Find your next opening" description={snapshot.mode === "live" ? "Real postings, with their original sources and application links." : "Campus and direct roles worth a closer look."} />{snapshot.mode === "live" ? <><PreferencesPanel preferences={snapshot.preferences} mode={snapshot.mode} onAsk={onAsk} /><JobExplorer initialJobs={opportunities.filter((job) => job.isOpen !== false || job.needsRecheck)} savedJobIds={[...appliedJobs].filter((id): id is string => id !== null)} onAsk={onAsk} preferences={snapshot.preferences} suggestions={suggestedSearches(snapshot.preferences, [...(student?.skills ?? []), ...(student?.projects ?? []).flatMap((project) => project.technologies ?? [])])} /></> : <><PreferencesPanel preferences={snapshot.preferences} mode={snapshot.mode} onAsk={onAsk} /><RoleList jobs={opportunities} mode={snapshot.mode} onAsk={onAsk} allowCv /></>}</section>
       <section className="workspace-panel" id="connections"><SectionHeading title="Someone to start with" description="Alumni from your college in the shared placement network." /><ConnectionList contacts={connections} mode={snapshot.mode} /><div className="panel-footer"><span>{connections.length} alumni connections</span><button className="text-action" type="button" onClick={() => onAsk("Find my college alumni at VP level and above in Mumbai")}>Explore alumni<ArrowRight aria-hidden="true" /></button></div></section>
     </div><aside className="dashboard-side-column" aria-label="Profile and next steps">
       <section className="next-step-panel"><div className="next-step-title"><h2>ONE STEP<br />CLOSER.</h2></div>

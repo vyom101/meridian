@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { jobQueryTerms, needsWordBoundary } from "./query-terms";
-import { and, asc, desc, eq, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { jobQueryTerms, needsWordBoundary, locationAlternatives } from "./query-terms";
+import { and, asc, desc, eq, ne, notInArray, or, sql, type SQL, isNull } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import * as schema from "../../db/schema";
@@ -34,7 +34,12 @@ export function createJobsStore(db: JobsDatabase) {
           return [sql`${job.title} ilike ${pattern}`, sql`${company.name} ilike ${pattern}`, sql`${job.jdRawText} ilike ${pattern}`];
         }))!);
       }
-      if (search.location) conditions.push(sql`${job.location} ilike ${`%${escapeLike(search.location)}%`}`);
+      if (search.location) {
+        // Any spelling of the city, plus remote roles open to India (a city search shouldn't hide them).
+        const places = locationAlternatives(search.location).map((place) => sql`${job.location} ilike ${`%${escapeLike(place)}%`}`);
+        const remoteForIndia = and(eq(job.workPolicy, "remote"), or(isNull(job.location), sql`${job.location} ~* ${"(india|anywhere|remote)"}`));
+        conditions.push(or(...places, /^remote$/i.test(search.location.trim()) ? undefined : remoteForIndia)!);
+      }
       const uniqueJobs = db.selectDistinctOn([job.id], {
         id: job.id, title: job.title, companyId: sql<string>`${company.id}`.as("company_id"), companyName: company.name,
         description: job.jdRawText, location: job.location, workPolicy: job.workPolicy, keywords: job.extractedAtsKeywords,
@@ -67,7 +72,8 @@ export function createJobsStore(db: JobsDatabase) {
           const minuteExpired = now.getTime() - current.minuteStartedAt.getTime() >= 60_000;
           const dayExpired = now.getTime() - current.dayStartedAt.getTime() >= 24 * 60 * 60_000;
           const minuteCount = minuteExpired ? 0 : current.minuteCount, dayCount = dayExpired ? 0 : current.dayCount;
-          if (minuteCount >= 2 || dayCount >= 10) throw new JobsError("JOB_SEARCH_LIMIT", "Your job search limit has been reached. Saved jobs remain available; try again later.", 429);
+          // An assistant request may run a few planned searches; keep a firm daily ceiling.
+          if (minuteCount >= 8 || dayCount >= 40) throw new JobsError("JOB_SEARCH_LIMIT", "Your job search limit has been reached. Saved jobs remain available; try again later.", 429);
           await tx.update(usage).set({ minuteStartedAt: minuteExpired ? now : current.minuteStartedAt, dayStartedAt: dayExpired ? now : current.dayStartedAt, minuteCount: minuteCount + 1, dayCount: dayCount + 1 }).where(eq(usage.userId, userId));
         }
         const leaseId = randomUUID();

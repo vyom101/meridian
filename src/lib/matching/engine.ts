@@ -1,5 +1,6 @@
 import { canonicalTechnology, knownTechnologyNames } from "../github/evidence";
 import { extractRequirements } from "./requirements";
+import { jobQueryTerms, needsWordBoundary } from "../jobs/query-terms";
 import type { ExperienceDuration, JobMatch, MatchCheck, MatchingJob, MatchingOptions, SkillSource, StudentMatchEvidence } from "./types";
 
 function monthBoundary(value: string | null, end: boolean, now: Date): number | null {
@@ -89,11 +90,33 @@ function matchOne(job: MatchingJob, evidence: StudentMatchEvidence, duration: Ex
       "Profile skills are declarations; repository technologies indicate cached language/dependency evidence, not proficiency.", ...extracted.warnings] };
 }
 
+/**
+ * Order for "which openings suit this student", separate from the displayed
+ * fit score. Coverage alone favoured listings naming a single known skill; this
+ * also counts how much real evidence matches, what the student searched for,
+ * whether the role is meant for students or new graduates, and freshness.
+ */
+export function relevanceScore(job: MatchingJob & { lastVerifiedAt?: string | null }, match: JobMatch, options: MatchingOptions = {}, now = new Date()): number {
+  const matched = match.matchedSkills.length, missing = match.missingSkills.length, total = matched + missing;
+  let score = (total ? matched / total : 0) * 40 + Math.min(matched, 6) * 6 - Math.min(missing, 6) * 2;
+  const terms = jobQueryTerms(options.query);
+  if (terms.length) {
+    const inTitle = terms.filter((term) => term.alternatives.some((alternative) => needsWordBoundary(alternative) ? new RegExp(`\\b${alternative}\\b`, "i").test(job.title) : job.title.toLowerCase().includes(alternative))).length;
+    score += inTitle === terms.length ? 25 : inTitle / terms.length * 12;
+  }
+  score += match.level === "internship" || match.level === "entry_level" ? 12 : match.level === "unknown" ? 4 : -25;
+  score += match.eligibility === "meets_checked" ? 6 : match.eligibility === "does_not_meet" ? -30 : 0;
+  const verified = job.lastVerifiedAt ? Date.parse(job.lastVerifiedAt) : NaN;
+  if (Number.isFinite(verified)) score += now.getTime() - verified < 3 * 86_400_000 ? 5 : now.getTime() - verified < 14 * 86_400_000 ? 2 : 0;
+  return Math.round(score * 10) / 10;
+}
+
 export function rankJobs<T extends MatchingJob>(jobs: T[], evidence: StudentMatchEvidence, options: MatchingOptions = {}, now = new Date()): Array<T & { match: JobMatch }> {
   const duration = experienceDuration(evidence, now);
   const level = options.level ?? "student";
-  return jobs.map((job) => ({ ...job, match: matchOne(job, evidence, duration) }))
-    .filter(({ match }) => (level === "all" || (level === "student" ? match.level !== "experienced" : match.level === level))
+  return jobs.map((job) => { const match = matchOne(job, evidence, duration); return { job: { ...job, match }, relevance: relevanceScore(job, match, options, now) }; })
+    .filter(({ job: { match } }) => (level === "all" || (level === "student" ? match.level !== "experienced" : match.level === level))
       && (options.showIneligible || match.eligibility !== "does_not_meet"))
-    .sort((a, b) => b.match.fitScore - a.match.fitScore);
+    .sort((a, b) => b.relevance - a.relevance || b.job.match.fitScore - a.job.match.fitScore)
+    .map(({ job }) => job);
 }

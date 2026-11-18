@@ -20,7 +20,10 @@ import { isSemanticCandidateRequest,isIntelligenceRequest,simpleMatchingRequest,
 import type { CampusProposal } from "../campus/proposals";
 import type { ReviewedCampusScope } from "../campus/store";
 import type { WorkspaceActor } from "../workspace/schemas";
-import { applyPreferencePatch, describePreferences, emptyPreferences, isPreferenceStatement, preferencePatchSchema, type CareerPreferences, type PreferencePatch } from "../preferences/schema";
+import { applyPreferencePatch, describePreferences, emptyPreferences, hasPreferences, isPreferenceStatement, preferencePatchSchema, type CareerPreferences, type PreferencePatch } from "../preferences/schema";
+import { assessJob } from "../preferences/evaluate";
+import { relevanceScore } from "../matching/engine";
+import { fallbackSearchPlan, jobSearchPlanSchema, providerQuery, workPolicyFit, workPolicyWords, type JobSearchPlan } from "../jobs/search-plan";
 
 const stages = ["saved", "applied", "oa_received", "interview_scheduled", "offer_received", "rejected"] as const;
 const outreachStages = ["lead_discovered_in_datalake", "contacted", "jd_shared", "dates_finalized", "drive_completed"] as const;
@@ -41,6 +44,8 @@ export type DashboardCommandModel = {
   invokeQuery?<T>(intent: DashboardIntent, execute: () => Promise<T>): Promise<T>;
   /** Turns a student's plain-words preference statement into a structured change. */
   extractPreferences?(text: string, current: CareerPreferences, actorId?: string): Promise<unknown>;
+  /** Plans the provider searches for a job request; it never returns listings itself. */
+  planJobSearch?(text: string, context: { preferences: CareerPreferences | null; skills: string[]; intent: DashboardIntent }, actorId?: string): Promise<unknown>;
 };
 type CommandDependencies = PlacementCommandDependencies & {
   load(role: DashboardRole): Promise<DashboardSnapshot>;
@@ -101,6 +106,7 @@ export const isFollowUpRequest = (text: string) => {
 };
 const followUpSchema = z.strictObject({ request: z.string().trim().min(1).max(2000) });
 const contains = (value: string | null | undefined, term: string) => (value ?? "").toLowerCase().includes(term.toLowerCase());
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const label = (value: string | null | undefined) => value?.replaceAll("_", " ") ?? "Not recorded";
 const word = (text: string, term: string) => new RegExp(`(?:^|[^a-z0-9])${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^a-z0-9])`, "i").test(text);
 
@@ -226,20 +232,73 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
       const savedItems = found.cards.slice(0, 30).map((card) => alumni ? scoutContactItem(card, true) : ({ id: `${card.company_id}:${card.contact_id ?? "company"}`, title: card.contact_name ?? card.company_name, subtitle: `${card.title ?? "Company record"} · ${card.company_name}`, detail: `${card.headcount_range ?? "Size not recorded"} · ${card.work_policy ?? "Policy not recorded"} · ${card.company_location ?? "Location not recorded"}${card.is_alumni ? ` · Alumni: ${card.alumni_college_name ?? "college not recorded"}` : ""}`, sources: scoutResultSources(card), ...(card.action ? { href: card.action.url } : {}) }));
       return { kind: "contacts", title: alumni ? "Alumni from your college" : "Scout results", mode: "live", message, items: [...savedItems, ...unverified].slice(0, 50) };
     }
-    async function discoverJobs(snapshot: DashboardSnapshot, intent: DashboardIntent): Promise<DashboardCommandResult> {
+    async function discoverJobs(snapshot: DashboardSnapshot, intent: DashboardIntent, text: string): Promise<DashboardCommandResult> {
       if (snapshot.role === "company") throw new DashboardError("COMMAND_FORBIDDEN", "Use candidate and college relationship queries in the company workspace.", 403);
-      if (!intent.jobQuery) throw new DashboardError("JOB_QUERY_REQUIRED", "Include the role or skill you want to find.");
       if (!dependencies.searchJobs) throw new DashboardError("COMMAND_UNAVAILABLE", "Job discovery is unavailable. Use the role search below or ask an administrator to check provider setup.", 503);
-      status("Searching saved openings and job providers. New listings are saved before they appear.");
+      const skills = snapshot.students.find((row) => row.id === snapshot.viewer.id)?.skills ?? [];
+      // 1. Plan: turn the request (plus saved preferences and skills) into a few targeted provider searches.
+      let plan: JobSearchPlan;
+      if (dependencies.model?.planJobSearch) {
+        status("Planning searches around your request, preferences and skills.");
+        const planned = jobSearchPlanSchema.safeParse(await dependencies.model.planJobSearch(text, { preferences: snapshot.preferences ?? null, skills: skills.slice(0, 12), intent }, snapshot.viewer.id));
+        plan = planned.success ? planned.data : fallbackSearchPlan(intent, text);
+      } else {
+        if (!intent.jobQuery) throw new DashboardError("JOB_QUERY_REQUIRED", "Include the role or skill you want to find.");
+        plan = fallbackSearchPlan(intent, text);
+      }
       const execute = async (): Promise<DashboardCommandResult> => {
-        const found = await dependencies.searchJobs!(snapshot.viewer.id, { query: intent.jobQuery!, ...(intent.location ? { location: intent.location } : {}) });
-        const matching = found.jobs.filter((job) => (!intent.workPolicy || job.workPolicy === intent.workPolicy)
-          && (!intent.companyName || contains(job.companyName, intent.companyName))
-          && (!intent.headcountRange || snapshot.companies.some((company) => company.id === job.companyId && company.headcountRange === intent.headcountRange))
-          && (!intent.channel || intent.channel === "direct_off_campus"));
-        return { kind: "opportunities", title: "Job search results", mode: "live", message: `${matching.length} saved openings match the available job evidence.${snapshot.role === "student" ? " Student matches prioritize internships and entry-level roles; unknown requirements still need review. Use Explore opportunities to change the filters." : ""}${intent.headcountRange ? " Company size is checked only when recorded in the data lake." : ""}${found.errors.length ? " " + found.errors.join(" ") : ""}`, items: matching.slice(0, 30).map((job) => ({ id: job.id, title: job.title, subtitle: job.companyName, detail: [job.location ?? "Location not stated", job.workPolicy ?? "Work policy not stated"].join(" · ") + matchDetail(job.match), badge: job.source, href: job.applyUrl })) };
+        type Found = Awaited<ReturnType<NonNullable<CommandDependencies["searchJobs"]>>>["jobs"][number];
+        const found = new Map<string, Found>(), errors = new Set<string>(), searched: string[] = [];
+        // 2. Fetch: each search saves new provider listings before they are read back.
+        const run = async (value: string, location: string | null) => {
+          const query = providerQuery(value, plan.level);
+          searched.push(`“${query}”${location ? ` in ${location}` : ""}`);
+          status(`Searching job providers for “${query}”${location ? ` in ${location}` : ""}.`);
+          try {
+            const result = await dependencies.searchJobs!(snapshot.viewer.id, { query, ...(location ? { location } : {}) });
+            for (const job of result.jobs) if (!found.has(job.id)) found.set(job.id, job);
+            for (const error of result.errors) errors.add(error);
+          } catch (error) {
+            if (!(error instanceof JobsError) || plan.queries.length === 1 && !found.size) throw error;
+            errors.add(error.message);
+          }
+        };
+        for (const value of plan.queries) await run(value, plan.location);
+        // 3. Filter gently and 4. rank against what the student actually asked for.
+        // The request decides city and work style (the plan already used saved ones to fill gaps);
+        // saved dealbreakers and target roles still apply.
+        const preferences = hasPreferences(snapshot.preferences) ? { ...snapshot.preferences, locations: [], workPolicies: [] } : null;
+        const rankingQuery = [plan.queries[0], ...plan.must_have_skills].join(" ");
+        const evaluate = () => [...found.values()].filter((job) => job.isOpen !== false && (!intent.companyName || contains(job.companyName, intent.companyName))).map((job) => {
+          const relevance = (job.match ? relevanceScore(job, job.match, { query: rankingQuery }) : 0)
+            + (plan.level !== "any" && job.match?.level === plan.level ? 10 : 0)
+            + plan.must_have_skills.filter((skill) => job.match?.matchedSkills.some((row) => canonicalTechnology(row.skill) === canonicalTechnology(skill)) || new RegExp(`(?<![A-Za-z0-9])${skill.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`, "i").test(`${job.title}\n${job.description ?? ""}`)).length * 6;
+          return { job, relevance, policy: workPolicyFit({ ...job, description: job.description ?? "" }, plan.work_policy), assessment: assessJob({ ...job, description: job.description ?? "" }, preferences) };
+        });
+        let rows = evaluate();
+        const suitable = () => rows.filter((row) => row.policy !== "mismatch" && !row.assessment.setAside.length);
+        // 5. Broaden once: a city can be too narrow for student roles.
+        let broadened = false;
+        if (suitable().length < 5 && plan.location) { broadened = true; await run(plan.queries[0], null); rows = evaluate(); }
+        const kept = suitable().sort((a, b) => b.relevance - a.relevance);
+        const setAside = rows.filter((row) => row.assessment.setAside.length).length;
+        const otherPolicy = rows.filter((row) => row.policy === "mismatch" && !row.assessment.setAside.length).length;
+        const notes = [
+          `Searched ${searched.join(", ")}: ${plural(found.size, "listing")} found, ${kept.length} suit${kept.length === 1 ? "s" : ""} you.`,
+          broadened ? `Few matched in ${plan.location}, so I also searched without a city.` : "",
+          setAside ? `${plural(setAside, "role")} set aside by your dealbreakers.` : "",
+          otherPolicy && plan.work_policy ? `${plural(otherPolicy, "role")} hidden because ${otherPolicy === 1 ? "it states" : "they state"} a work style other than ${workPolicyWords[plan.work_policy]}.` : "",
+          kept.some((row) => row.policy === "unknown") && plan.work_policy ? `Some listings don’t state a work style; check before applying.` : "",
+          snapshot.role === "student" ? "Student matches exclude experienced roles; internships and entry-level roles rank first." : "",
+          ...[...errors],
+        ].filter(Boolean);
+        return { kind: "opportunities", title: "Jobs found for you", mode: "live", message: notes.join(" "),
+          items: kept.slice(0, 30).map(({ job, policy, assessment }) => ({ id: job.id, title: job.title, subtitle: job.companyName,
+            detail: [job.location ?? "Location not stated", job.workPolicy ?? (policy === "unknown" ? `Work style not stated (you asked for ${workPolicyWords[plan.work_policy!]})` : "Work policy not stated")].join(" · ")
+              + (assessment.fits[0] ? `. ${assessment.fits[0]}` : "") + matchDetail(job.match) + (assessment.openQuestions[0] ? ` Check: ${assessment.openQuestions[0]}.` : ""),
+            badge: job.source, href: job.applyUrl })) };
       };
-      return dependencies.model?.invokeQuery ? dependencies.model.invokeQuery(intent, execute) : execute();
+      return dependencies.model?.invokeQuery ? dependencies.model.invokeQuery({ ...intent, jobQuery: intent.jobQuery ?? plan.queries[0] }, execute) : execute();
     }
     async function combinedScout(snapshot: DashboardSnapshot, { text }: CommandRequest): Promise<DashboardCommandResult> {
       if (snapshot.role === "company") throw new DashboardError("COMMAND_FORBIDDEN", "External discovery is available to students and placement officers. Use candidate and college relationship queries here.", 403);
@@ -304,7 +363,7 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
       })
       .addNode("resume", async (state) => ({ result: await resume(state.snapshot, state.request) }))
       .addNode("scout", async (state) => ({ result: await scout(state.snapshot, state.request) }))
-      .addNode("job_search", async (state) => ({ result: await discoverJobs(state.snapshot, state.intent) }))
+      .addNode("job_search", async (state) => ({ result: await discoverJobs(state.snapshot, state.intent, state.request.text) }))
       .addNode("combined_scout", async (state) => ({ result: await combinedScout(state.snapshot, state.request) }))
       .addNode("candidate_matching",async(state)=>({result:await runMatchingCommand(state.snapshot,state.request,state.intent,dependencies,status)}))
       .addNode("intelligence",async(state)=>({result:await runIntelligenceCommand(state.snapshot,state.intent,dependencies)}))

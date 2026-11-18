@@ -167,14 +167,15 @@ describe("persisted job ingestion and read-through", () => {
     const first = await store.claim("jooble", "query-one", userId, now);
     expect(first).not.toBeNull();
     expect(await store.claim("jooble", "query-one", userId, now)).toBeNull();
-    expect(await store.claim("serpapi", "query-two", userId, now)).not.toBeNull();
+    // An assistant request may run several planned searches: eight per minute.
+    for (let index = 2; index <= 8; index++) expect(await store.claim(index % 2 ? "jooble" : "serpapi", `query-${index}`, userId, now)).not.toBeNull();
     await expect(store.claim("jooble", "query-three", userId, now)).rejects.toMatchObject({ status: 429 });
-    expect((await pg.query("SELECT minute_count,day_count FROM app_runtime.job_discovery_usage")).rows).toEqual([{ minute_count: 2, day_count: 2 }]);
+    expect((await pg.query("SELECT minute_count,day_count FROM app_runtime.job_discovery_usage")).rows).toEqual([{ minute_count: 8, day_count: 8 }]);
     expect((await pg.query("SELECT board FROM app_runtime.job_feed_boards WHERE board='query-three'")).rows).toEqual([]);
   });
   it("enforces the daily paid request cap even when every query uses a new minute", async () => {
-    for (let index = 0; index < 10; index++) expect(await store.claim("jooble", `daily-${index}`, userId, new Date(now.getTime() + index * 61_000))).not.toBeNull();
-    await expect(store.claim("serpapi", "daily-eleven", userId, new Date(now.getTime() + 11 * 61_000))).rejects.toMatchObject({ status: 429 });
+    for (let index = 0; index < 40; index++) expect(await store.claim("jooble", `daily-${index}`, userId, new Date(now.getTime() + index * 61_000))).not.toBeNull();
+    await expect(store.claim("serpapi", "daily-over", userId, new Date(now.getTime() + 41 * 61_000))).rejects.toMatchObject({ status: 429 });
     expect(await store.claim("jooble", "next-day", userId, new Date(now.getTime() + 24 * 60 * 60_000))).not.toBeNull();
     expect((await pg.query("SELECT minute_count,day_count FROM app_runtime.job_discovery_usage")).rows).toEqual([{ minute_count: 1, day_count: 1 }]);
   });

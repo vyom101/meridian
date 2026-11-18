@@ -33,6 +33,19 @@ const synonymGroups: string[][] = [
   ["bombay", "mumbai"],
   ["gurgaon", "gurugram"],
 ];
+// Cities are matched against a listing's location, so they get their own spellings.
+const citySynonyms: string[][] = [
+  ["bangalore", "bengaluru"], ["bombay", "mumbai", "navi mumbai", "thane"], ["gurgaon", "gurugram"],
+  ["delhi", "new delhi", "ncr", "delhi ncr"], ["noida", "greater noida"], ["madras", "chennai"], ["calcutta", "kolkata"],
+  ["poona", "pune"], ["hyderabad", "secunderabad"], ["trivandrum", "thiruvananthapuram"], ["cochin", "kochi"], ["baroda", "vadodara"],
+];
+/** Every spelling of the requested city ("Bengaluru" also finds "Bangalore"). */
+export function locationAlternatives(location: string | undefined): string[] {
+  const wanted = (location ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+  if (!wanted) return [];
+  const group = citySynonyms.find((members) => members.includes(wanted));
+  return group ? [...new Set([wanted, ...group])] : [wanted];
+}
 const groupByMember = new Map(synonymGroups.flatMap((group) => group.map((member) => [member, group] as const)));
 
 export type JobQueryTerm = { alternatives: string[] };

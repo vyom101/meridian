@@ -38,6 +38,6 @@ export const matchingHandlers = createMatchingHandlers({
 export async function personalizeJobsForAccount<T extends MatchingJob>(userId: string, jobs: T[], options: MatchingOptions = {}) {
   const account = await requireWorkspaceSession();
   if (account.userId !== userId || account.role !== "student") throw new JobsError("MATCHING_ACCOUNT_MISMATCH", "Open matches from your signed-in student workspace.", 403);
-  const filters = matchingOptionsSchema.parse(options);
-  return rankJobs(jobs, await readSavedEvidence(account.userId), filters);
+  const filters = matchingOptionsSchema.parse({ level: options.level, showIneligible: options.showIneligible });
+  return rankJobs(jobs, await readSavedEvidence(account.userId), { ...filters, ...(options.query ? { query: options.query } : {}) });
 }

@@ -21,12 +21,25 @@ const LAST_SEARCH_KEY = "placement:last-job-search";
 function readLastSearch(): { query: string; location: string } | null {
   try { const value = JSON.parse(window.localStorage.getItem(LAST_SEARCH_KEY) ?? "null"); return value && typeof value.query === "string" && value.query.trim() && typeof value.location === "string" ? { query: value.query.slice(0, 200), location: value.location.slice(0, 120) } : null; } catch { return null; }
 }
+export type SuggestedSearch = { query: string; location: string };
+/** Searches built from what the student said they want, then from their strongest skills. */
+export function suggestedSearches(preferences: CareerPreferences | undefined, skills: string[]): SuggestedSearch[] {
+  const city = preferences?.locations[0] ?? "";
+  const fromRoles = (preferences?.roles ?? []).map((role) => ({ query: role, location: city }));
+  const fromSkills = skills.slice(0, 3).map((skill) => ({ query: skill, location: city }));
+  return [...new Map([...fromRoles, ...fromSkills].map((row) => [`${row.query.toLowerCase()}|${row.location.toLowerCase()}`, row])).values()].slice(0, 4);
+}
+// What a provider search adds for a chosen career level, so external results suit a student.
+const levelHint: Partial<Record<MatchingLevel, { word: string; present: RegExp }>> = {
+  internship: { word: "intern", present: /\b(?:intern(?:ship)?|trainee|apprentice)\b/i },
+  entry_level: { word: "fresher", present: /\b(?:fresher|entry[- ]level|graduate|junior|new grad)\b/i },
+};
 function rememberSearch(value: { query: string; location: string }) {
   try { if (value.query) window.localStorage.setItem(LAST_SEARCH_KEY, JSON.stringify({ query: value.query, location: value.location })); } catch { /* Storage can be unavailable. */ }
 }
 const eligibilityLabels = { meets_checked: "Checked criteria met", does_not_meet: "Required criterion unmet", needs_review: "Criteria need review" };
 
-export function JobExplorer({ initialJobs, savedJobIds, onAsk, preferences }: { initialJobs: DashboardJob[]; savedJobIds: string[]; onAsk: AskAssistant; preferences?: CareerPreferences }) {
+export function JobExplorer({ initialJobs, savedJobIds, onAsk, preferences, suggestions = [] }: { initialJobs: DashboardJob[]; savedJobIds: string[]; onAsk: AskAssistant; preferences?: CareerPreferences; suggestions?: SuggestedSearch[] }) {
   const [searchedJobs, setJobs] = useState<SearchJob[] | null>(null);
   const allJobs: SearchJob[] = searchedJobs ?? initialJobs.filter((job) => job.match?.level !== "experienced" && job.match?.eligibility !== "does_not_meet");
   // Listings that could not be re-verified as open are not shown as openings.
@@ -36,7 +49,10 @@ export function JobExplorer({ initialJobs, savedJobIds, onAsk, preferences }: { 
   const prefs = hasPreferences(preferences) ? preferences : null;
   const assessed = verified.map((job) => ({ job, assessment: assessJob({ ...job, description: job.description ?? "" }, prefs) }));
   const setAside = assessed.filter((row) => row.assessment.setAside.length);
-  const kept = assessed.filter((row) => !row.assessment.setAside.length);
+  // Roles that meet the student's preferences come first; the server's relevance order holds within each group.
+  const labelRank = { strong_fit: 0, fit: 1, stretch: 2 } as const;
+  const kept = assessed.filter((row) => !row.assessment.setAside.length)
+    .map((row, index) => ({ row, index })).sort((a, b) => (prefs ? labelRank[a.row.assessment.label] - labelRank[b.row.assessment.label] : 0) || a.index - b.index).map(({ row }) => row);
   const jobs = kept.map((row) => row.job);
   const assessmentOf = new Map(kept.map((row) => [row.job.id, row.assessment]));
   const [shown, setShown] = useState(PAGE_SIZE);
@@ -55,9 +71,13 @@ export function JobExplorer({ initialJobs, savedJobIds, onAsk, preferences }: { 
   useEffect(() => {
     if (autoRefreshed.current) return;
     autoRefreshed.current = true;
-    const last = readLastSearch();
+    const remembered = readLastSearch();
+    // First visit: start once from what the student wants instead of the unfiltered catalog.
+    const firstVisit = !remembered && suggestions[0];
+    const last = remembered ?? (firstVisit ? suggestions[0] : null);
     const newest = Math.max(0, ...initialJobs.map((job) => (job.lastVerifiedAt ? Date.parse(job.lastVerifiedAt) : 0)).filter(Number.isFinite));
-    if (!last || Date.now() - newest < STALE_AFTER_MS) return;
+    if (!last || (!firstVisit && Date.now() - newest < STALE_AFTER_MS)) return;
+    if (firstVisit) rememberSearch(last);
     const next = { query: last.query, location: last.location, level: "student" as MatchingLevel, showIneligible: false };
     const timer = window.setTimeout(() => { setFilters(next); void loadMatches(next, true, true); }, 0);
     return () => window.clearTimeout(timer);
@@ -78,8 +98,10 @@ export function JobExplorer({ initialJobs, savedJobIds, onAsk, preferences }: { 
     if (refresh) setNotes([]);
     try {
       if (refresh) {
+        const hint = levelHint[next.level];
+        const providerQuery = hint && next.query && !hint.present.test(next.query) ? `${next.query} ${hint.word}`.slice(0, 200) : next.query;
         const response = await fetch("/api/jobs/refresh", { method: "POST", credentials: "same-origin", signal: controller.signal,
-          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: next.query, location: next.location }) });
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: providerQuery, location: next.location }) });
         const data = await response.json();
         if (!current()) return;
         setNotes(Array.isArray(data.errors) ? data.errors.filter((note: unknown): note is string => typeof note === "string") : []);
@@ -109,7 +131,18 @@ export function JobExplorer({ initialJobs, savedJobIds, onAsk, preferences }: { 
     setFilters((previous) => ({ ...previous, [field]: value }));
   }
   function changeMatchFilters(next: Filters) { setFilters(next); void loadMatches(next, false); }
-  function search(event: FormEvent<HTMLFormElement>) { event.preventDefault(); void loadMatches(filters, true); }
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    // An empty search starts from the student's own target instead of the whole catalog.
+    const next = !filters.query.trim() && suggestions[0] ? { ...filters, query: suggestions[0].query, location: filters.location || suggestions[0].location } : filters;
+    if (next !== filters) setFilters(next);
+    void loadMatches(next, true);
+  }
+  function runSuggestion(value: SuggestedSearch) {
+    const next = { ...filters, query: value.query, location: value.location };
+    setFilters(next);
+    void loadMatches(next, true);
+  }
 
   return <div className={`job-explorer ${styles.explorer}`}>
     <form onSubmit={search} className="job-search-form" aria-busy={pending !== null}>
@@ -117,6 +150,7 @@ export function JobExplorer({ initialJobs, savedJobIds, onAsk, preferences }: { 
       <label>Location<input name="location" maxLength={120} value={filters.location} onChange={(event) => editSearch("location", event.target.value)} placeholder="Mumbai, Bengaluru, remote…" /></label>
       <button type="submit" className="primary-button" disabled={pending === "refresh"}><Search aria-hidden="true" />{pending === "refresh" ? "Finding openings…" : "Find real openings"}</button>
     </form>
+    {suggestions.length > 0 && <div className={styles.suggestions} aria-label="Suggested searches"><span>For you:</span>{suggestions.map((value) => <button key={`${value.query}|${value.location}`} type="button" className={styles.suggestion} disabled={pending === "refresh"} onClick={() => runSuggestion(value)}>{value.query}{value.location ? ` · ${value.location}` : ""}</button>)}</div>}
     <div className={styles.filters}>
       <label className={styles.level}>Career level<select value={filters.level} onChange={(event) => changeMatchFilters({ ...filters, level: event.target.value as MatchingLevel })} aria-describedby="matching-filter-help">
         <option value="student">Student friendly</option><option value="internship">Internships</option><option value="entry_level">Entry level</option><option value="all">All levels</option>

@@ -2,7 +2,7 @@ import type { GithubEvidence, StaticProfile } from "../agents/cv-generator/schem
 
 export type MatchingLevel = "student" | "internship" | "entry_level" | "all";
 export type JobLevel = "internship" | "entry_level" | "experienced" | "unknown";
-export type MatchingOptions = { level?: MatchingLevel; showIneligible?: boolean };
+export type MatchingOptions = { level?: MatchingLevel; showIneligible?: boolean; query?: string };
 export type MatchingJob = { title: string; description: string; keywords?: string[] };
 export type StudentMatchEvidence = {
   graduationYear: number | null;
