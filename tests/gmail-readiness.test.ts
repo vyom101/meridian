@@ -65,10 +65,10 @@ describe("truthful Gmail tracking descriptions", () => {
     expect(describeGmailIssue("TRACKER_RATE_LIMITED")).toMatch(/AI.*limit/i);
     expect(describeGmailIssue("TRACKER_AUTH_FAILED")).toMatch(/administrator.*AI/i);
     expect(describeGmailIssue("TRACKER_INPUT_TOO_LARGE")).toMatch(/message.*limit/i);
-    expect(describeGmailIssue("TRACKER_INVALID_OUTPUT")).toMatch(/valid classification/i);
+    expect(describeGmailIssue("TRACKER_INVALID_OUTPUT")).toMatch(/trouble reading an email/i);
     expect(describeGmailIssue("UNSUPPORTED_CLASSIFICATION")).toMatch(/evidence.*review/i);
     expect(describeGmailIssue("UNSUPPORTED_CLASSIFICATION")).not.toMatch(/reconnect|expired/i);
-    expect(describeGmailIssue("INVALID_TRACKER_CLASSIFICATION")).toMatch(/valid classification/i);
+    expect(describeGmailIssue("INVALID_TRACKER_CLASSIFICATION")).toMatch(/trouble reading an email/i);
     expect(describeGmailIssue("TRACKER_MODEL_FAILED")).toMatch(/classification/i);
     expect(describeGmailIssue("private-provider-details")).not.toContain("private-provider-details");
   });

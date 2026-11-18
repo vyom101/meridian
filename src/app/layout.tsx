@@ -1,7 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/manrope";
 import "@fontsource/anton/latin-400.css";
 import "./globals.css";
+
+// Matches the page background so the Android status bar blends with the app,
+// and lets content use the full screen with safe-area padding.
+export const viewport: Viewport = { themeColor: "#EAE7DC", viewportFit: "cover", width: "device-width", initialScale: 1 };
 
 export const metadata: Metadata = {
   title: { default: "Placement — Your next big move", template: "%s | Placement" },

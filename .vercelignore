@@ -38,3 +38,7 @@ docs/startup-confirmation-draft.md
 docs/reviewer-walkthrough.md
 docs/scout-assignment-demo.md
 docs/alumni-data-lake-coverage.md
+
+# Separate Android project, local tooling and agent configuration
+mobile/
+.claude/

@@ -38,6 +38,8 @@ export type DashboardSnapshot = {
   revision?: string;
   viewer: { id: string; fullName: string; collegeName: string; companyId: string | null };
   applications: DashboardApplication[]; jobs: DashboardJob[]; students: DashboardStudent[];
+  /** Proactive brief derived from these authorized records. */
+  digest?: import("./digest").DashboardDigest;
   companies: DashboardCompany[]; contacts: DashboardContact[]; outreach: DashboardOutreach[]; activity: DashboardActivity[];
 };
 export type DashboardCommandItem = {
@@ -49,5 +51,7 @@ export type DashboardCommandResult = {
   kind: "summary" | "applications" | "opportunities" | "contacts" | "candidates" | "outreach" | "cv" | "discovery" | "help";
   title: string; message: string; mode: DashboardMode; items: DashboardCommandItem[]; resume?: TailoredCv; proposal?: CampusProposal;
   cvDraft?: {reused:boolean;generatedAt:string;sourceOnly?:boolean};
+  /** Present when a follow-up was rewritten into a standalone request. */
+  followUp?: { interpretedAs: string };
 };
 export type DashboardStreamEvent = { type: "status"; message: string } | { type: "result"; result: DashboardCommandResult } | { type: "error"; message: string; code?: string } | { type: "done" };

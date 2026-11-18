@@ -2,6 +2,7 @@ import { candidateMatchRequestSchema, candidateMatchResponseSchema } from "./sch
 import { MODEL_ID, type EmbeddingClient } from "./embeddings";
 import { canonicalTechnology, knownTechnologyNames } from "../github/evidence";
 import type { CandidateMatchingStore } from "./store";
+import { explainMatch, relevantProjects } from "./explain";
 import type { WorkspaceActor } from "../workspace/schemas";
 
 export function createCandidateMatchingService({store,embeddings}:{store:CandidateMatchingStore;embeddings:EmbeddingClient}) {
@@ -23,7 +24,7 @@ export function createCandidateMatchingService({store,embeddings}:{store:Candida
     const candidates=rows.flatMap((rank)=>{
       const candidate=scope.candidates.find((row)=>row.id===rank.id);if(!candidate?.cache)return [];
       const skills=new Set([...candidate.skills,...candidate.projects.flatMap((project)=>project.technologies)].map(canonicalTechnology));
-      return [{id:candidate.id,fullName:candidate.fullName,collegeName:candidate.collegeName,cgpa:candidate.cgpa,similarity:Math.max(-1,Math.min(1,Number(rank.similarity))),matchedSkills:keywords.filter((term)=>skills.has(canonicalTechnology(term))),missingSkills:keywords.filter((term)=>!skills.has(canonicalTechnology(term))),projects:candidate.projects.slice(0,4),eligibilityNotes:candidate.eligibilityNotes,inputLimited:candidate.document.limited||candidate.cache.inputLimited}];
+      return [{id:candidate.id,fullName:candidate.fullName,collegeName:candidate.collegeName,cgpa:candidate.cgpa,similarity:Math.max(-1,Math.min(1,Number(rank.similarity))),matchedSkills:keywords.filter((term)=>skills.has(canonicalTechnology(term))),missingSkills:keywords.filter((term)=>!skills.has(canonicalTechnology(term))),projects:relevantProjects(candidate.projects,keywords),eligibilityNotes:candidate.eligibilityNotes,inputLimited:candidate.document.limited||candidate.cache.inputLimited,explanation:explainMatch(candidate,keywords)}];
     });
     return candidateMatchResponseSchema.parse({jobId:scope.job.id,jobTitle:scope.job.title,model:MODEL_ID,generatedAt:new Date().toISOString(),candidates,coverage:{total:scope.total,scanned:scope.scanned,eligible:scope.candidates.length,ranked:candidates.length,pending:scope.candidates.length-candidates.length,prepared,partial:scope.total>scope.scanned||candidates.length<scope.candidates.length,jobInputLimited:scope.job.document.limited||!!scope.job.cache?.inputLimited}});
   }};

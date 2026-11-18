@@ -80,7 +80,7 @@ export function describeGmailIssue(code: string) {
   if (code === "TRACKER_AUTH_FAILED") return "Gmail is connected. An administrator needs to check the AI provider credentials and model access.";
   if (code === "TRACKER_INPUT_TOO_LARGE") return "A message exceeds the AI provider's request limit. It remains pending; an administrator needs to review the tracker input budget.";
   if (code === "UNSUPPORTED_CLASSIFICATION") return "An email's suggested stage did not match its evidence. Check new email again to record it for manual review and continue tracking; no unverified stage will be saved.";
-  if (["TRACKER_INVALID_OUTPUT", "TRACKER_MODEL_INCOMPLETE", "TRACKER_MODEL_REFUSED", "INVALID_TRACKER_CLASSIFICATION"].includes(code)) return "The AI could not return a valid classification. Unprocessed messages remain pending; their application stages have not changed.";
+  if (["TRACKER_INVALID_OUTPUT", "TRACKER_MODEL_INCOMPLETE", "TRACKER_MODEL_REFUSED", "INVALID_TRACKER_CLASSIFICATION"].includes(code)) return "The AI had trouble reading an email. Check new email again: emails it still cannot read are set aside for review below, and tracking continues. No stage was changed.";
   if (code === "TRACKER_MODEL_FAILED") return "The AI classification could not complete. Unprocessed messages remain pending; an administrator needs to check the provider connection.";
   return "The last Gmail check could not finish. Retry shortly; reconnect if Google access has expired.";
 }

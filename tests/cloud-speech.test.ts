@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { createCloudSpeechRecorder, type AudioRecorder } from "../src/lib/dashboard/cloud-speech";
+import { describe, expect, it, vi } from "vitest";
+import { browserAudioDependencies, createCloudSpeechRecorder, type AudioRecorder } from "../src/lib/dashboard/cloud-speech";
 
 function fixture() {
   let callbacks!: { data(blob: Blob): void; stopped(): void; error(): void };
@@ -21,6 +21,68 @@ function fixture() {
   return { api, stream, recorder, states, errors, transcripts, mediaRequests: () => mediaRequests, uploads: () => uploaded, stoppedTracks: () => stoppedTracks, timeLimit: () => stopTimer() };
 }
 describe("explicit cloud voice recording", () => {
+  it("stops the microphone immediately on interruption while retaining audio for explicit transcription", async () => {
+    let stoppedTracks = 0, uploads = 0;
+    let handlers!: { data(blob: Blob): void; stopped(): void; error(): void };
+    const states: string[] = [];
+    const stream = { getTracks: () => [{ stop() { stoppedTracks++; } }] } as unknown as MediaStream;
+    const controller = createCloudSpeechRecorder({ getStream: async () => stream, createRecorder: (_stream, callbacks) => {
+      handlers = callbacks;
+      return { mimeType: "audio/webm", start() {}, stop() {}, detach() {} };
+    }, transcribe: async () => { uploads++; return "Find jobs"; } }, { onState: (state) => states.push(state), onError: () => {}, onTranscript: () => {} });
+    await controller.start();
+    expect("interrupt" in controller).toBe(true);
+    if (!("interrupt" in controller) || typeof controller.interrupt !== "function") return;
+    expect(controller.interrupt()).toBe(true);
+    expect(stoppedTracks).toBe(1);
+    expect(uploads).toBe(0);
+    handlers.data(new Blob(["audio"])); handlers.stopped();
+    expect(states.at(-1)).toBe("ready");
+    await controller.transcribe();
+    expect(uploads).toBe(1); expect(stoppedTracks).toBe(1);
+  });
+
+  it("does not start recording after a pending permission request was interrupted", async () => {
+    const f = fixture(); let grant!: (stream: MediaStream) => void;
+    const createRecorder = vi.fn(() => f.recorder);
+    const controller = createCloudSpeechRecorder({ getStream: () => new Promise((resolve) => { grant = resolve; }), createRecorder, transcribe: async () => "never" }, { onState: () => {}, onError: () => {}, onTranscript: () => {} });
+    const pending = controller.start();
+    expect("interrupt" in controller).toBe(true);
+    if ("interrupt" in controller && typeof controller.interrupt === "function") controller.interrupt();
+    grant(f.stream); await pending;
+    expect(createRecorder).not.toHaveBeenCalled(); expect(f.stoppedTracks()).toBe(1);
+  });
+
+  it("reports a useful voice-service error for an HTML failure response", async () => {
+    const stub = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("<html>Service unavailable</html>", { status: 503, headers: { "content-type": "text/html" } }));
+    try { await expect(browserAudioDependencies().transcribe(new Blob(["audio"], { type: "audio/webm" }), new AbortController().signal)).rejects.toThrow(/transcription.*try again|type.*request/i); }
+    finally { stub.mockRestore(); }
+  });
+
+  it("explains network failures without exposing a raw fetch error", async () => {
+    const stub = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    try { await expect(browserAudioDependencies().transcribe(new Blob(["audio"], { type: "audio/webm" }), new AbortController().signal)).rejects.toThrow(/connection|internet/i); }
+    finally { stub.mockRestore(); }
+  });
+
+  it("explains a transcription timeout without exposing the raw abort reason", async () => {
+    const timeout = new AbortController();
+    const reason = new DOMException("signal timed out", "TimeoutError");
+    const stub = vi.spyOn(globalThis, "fetch").mockImplementation(async () => { timeout.abort(reason); throw reason; });
+    try {
+      const failure = browserAudioDependencies().transcribe(new Blob(["audio"], { type: "audio/webm" }), timeout.signal);
+      await expect(failure).rejects.toThrow(/took too long/i);
+      await expect(failure).rejects.not.toThrow(/signal timed out/i);
+    } finally { stub.mockRestore(); }
+  });
+
+  it("still rethrows a user cancellation so the recorder can ignore it", async () => {
+    const cancel = new AbortController();
+    const stub = vi.spyOn(globalThis, "fetch").mockImplementation(async () => { cancel.abort(); throw new DOMException("aborted", "AbortError"); });
+    try { await expect(browserAudioDependencies().transcribe(new Blob(["audio"], { type: "audio/webm" }), cancel.signal)).rejects.toMatchObject({ name: "AbortError" }); }
+    finally { stub.mockRestore(); }
+  });
+
   it("only captures on Record and only uploads on Transcribe", async () => {
     const f = fixture();
     expect(f.mediaRequests()).toBe(0);

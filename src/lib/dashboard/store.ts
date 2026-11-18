@@ -11,9 +11,10 @@ import { rankJobs } from "../matching/engine";
 import { githubEvidenceSchema, staticProfileSchema } from "../agents/cv-generator/schemas";
 import { repositorySummaryProjection } from "../github/summary";
 import { companyJobScope } from "../jobs/company-scope";
+import { buildDashboardDigest, type StudentSchedule } from "./digest";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
-const { users, applications, jobs, companies, contactsAndAlumni, collegeCompanyOutreach, gmailReceipts, accountAccess, jobSources, campusDrives } = schema;
+const { users, applications, jobs, companies, contactsAndAlumni, collegeCompanyOutreach, gmailReceipts, accountAccess, jobSources, campusDrives, applicationWorkspaces } = schema;
 const sourceLabels: Record<string, string> = { company: "Company posting", jooble: "Jooble", serpapi: "Google Jobs via SerpApi", ashby: "Ashby", greenhouse: "Greenhouse", manual: "Added by you" };
 
 /** Live queries enforce tenant scope in SQL, before any private records are loaded. */
@@ -100,6 +101,12 @@ export function createDashboardStore(db: Database) {
       // Decorate every authorized role here; historical applications remain visible regardless of fit.
       snapshot.jobs = rankJobs(snapshot.jobs, { graduationYear: saved?.graduationYear ?? null, profile: profile.success ? profile.data : null, repositories }, { level: "all", showIneligible: true });
     }
+    // The student's own saved deadlines and interview times feed the daily brief.
+    const schedule: StudentSchedule[] = role === "student" && applicationRows.length ? (await db.select({ applicationId: applicationWorkspaces.applicationId, deadlineAt: applicationWorkspaces.deadlineAt, interviewAt: applicationWorkspaces.interviewAt })
+      .from(applicationWorkspaces).innerJoin(applications, eq(applications.id, applicationWorkspaces.applicationId))
+      .where(and(eq(applications.studentId, actor.id), or(isNotNull(applicationWorkspaces.deadlineAt), isNotNull(applicationWorkspaces.interviewAt)))))
+      .map((row) => ({ applicationId: row.applicationId, deadlineAt: row.deadlineAt?.toISOString() ?? null, interviewAt: row.interviewAt?.toISOString() ?? null })) : [];
+    snapshot.digest = buildDashboardDigest(snapshot, schedule);
     // Any successful reload can reflect access or drive criteria absent from the displayed rows.
     snapshot.revision = randomUUID();
     return snapshot;

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { atsResumeSchema, githubUsernameSchema, staticProfileSchema } from "../agents/cv-generator/schemas";
+import { normalizeCollegeName } from "../college-name";
 
 const shortText = z.string().trim().min(1).max(200);
 export const publicSourceUrlSchema = z.url().max(2000).refine((value) => {
@@ -20,7 +21,7 @@ const companyDomainSchema = z.string().trim().toLowerCase().max(253)
   .regex(/^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/, "Enter a company domain without a URL or path.");
 
 export const workspaceProfileSchema = z.strictObject({
-  fullName: shortText.min(2), collegeName: shortText.min(2),
+  fullName: shortText.min(2), collegeName: shortText.min(2).transform(normalizeCollegeName),
   graduationYear: z.number().int().min(1950).max(2100).nullable(),
   cgpa: z.number().min(0).max(10).multipleOf(0.01).nullable(),
   githubUsername: githubUsernameSchema.nullable(), linkedinUrl: linkedinUrlSchema.nullable(),

@@ -80,7 +80,15 @@ export function createWorkspaceStore(db: Database) {
   return {
     async readProfile(actor: WorkspaceActor) {
       actorId(actor);
-      return db.transaction(async (tx) => ({ profile: projectProfile(await readStudent(tx, actor)) }));
+      return db.transaction(async (tx) => {
+        const profile = projectProfile(await readStudent(tx, actor));
+        // Official names of colleges with an active placement officer, so a student
+        // can pick the exact spelling their officer sees.
+        const colleges = await tx.selectDistinct({ name: users.collegeName }).from(users)
+          .innerJoin(accountAccess, eq(accountAccess.userId, users.id))
+          .where(and(eq(users.role, "tpo"), eq(accountAccess.disabled, false))).orderBy(users.collegeName).limit(200);
+        return { profile, knownColleges: colleges.map((row) => row.name).filter((name) => name.trim()) };
+      });
     },
     async writeProfile(actor: WorkspaceActor, value: unknown) {
       actorId(actor);

@@ -5,5 +5,7 @@ import nextTypescript from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTypescript,
-  globalIgnores([".next/**", "out/**", "tmp/**", "coverage/**", "drizzle/meta/**", "next-env.d.ts"]),
+  globalIgnores([".next/**", "out/**", "tmp/**", "coverage/**", "drizzle/meta/**", "next-env.d.ts",
+    // Separate Capacitor project with its own tooling, emulator profiles and build output.
+    "mobile/**"]),
 ]);

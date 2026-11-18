@@ -50,7 +50,9 @@ export function validateAlumniCandidates(value: unknown, rawSources: ScoutSource
 const normalize = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
 const searchTerm = (value: string) => value.replace(/["\r\n]/g, " ").trim();
 export function alumniSearchQuery(filters: ScoutFilters, broader = false) {
-  const seniority = ({ vp_plus: '"Vice President"', vp: '"Vice President"', cxo: '(founder OR CEO OR CTO OR CFO)', director: 'director', manager: 'manager', recruiter: 'recruiter', ic: '' } as const)[filters.seniority_level ?? "ic"];
+  // Retrieval vocabulary mirrors the titles titleSupportsSeniority accepts. A wider
+  // query only finds more profiles; each published title is still verified.
+  const seniority = ({ vp_plus: '("Vice President" OR VP OR founder OR CEO OR CTO OR CFO)', vp: '("Vice President" OR VP)', cxo: '(founder OR CEO OR CTO OR CFO)', director: 'director', manager: '(manager OR "head of" OR lead)', recruiter: '(recruiter OR "talent acquisition" OR "human resources" OR HR)', ic: '' } as const)[filters.seniority_level ?? "ic"];
   const college = canonicalAlumniCollege(filters.college_name ?? "");
   // A broader retrieval phrase never becomes a matching alias: the evidence must still name the exact institution.
   const school = broader && sameAlumniCollege(college, "SFIT") ? "St. Francis Institute" : college;

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "../../db/client";
 import { requireWorkspaceSession, readCurrentAccount } from "../auth/server";
 import { demoSnapshot } from "./demo";
+import { buildDashboardDigest } from "./digest";
 import { DashboardError } from "./read-model";
 import { DASHBOARD_SESSION_COOKIE, verifyDashboardSession, type DashboardSession } from "./session";
 import { createDashboardStore } from "./store";
@@ -16,7 +17,7 @@ export function developmentPreviewEnabled() {
 /** The fixture path is an explicit development choice, never the normal account flow. */
 export async function loadDashboardSession(role: DashboardRole, session: DashboardSession | null): Promise<DashboardSnapshot> {
   if (!session) {
-    if (developmentPreviewEnabled()) return demoSnapshot(role);
+    if (developmentPreviewEnabled()) { const snapshot = demoSnapshot(role); return { ...snapshot, digest: buildDashboardDigest(snapshot) }; }
     throw new DashboardError("SIGN_IN_REQUIRED", "Sign in to open your placement workspace.", 401);
   }
   try { return await createDashboardStore(getDb()).load(session, role); }

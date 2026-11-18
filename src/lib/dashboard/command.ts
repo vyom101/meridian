@@ -23,7 +23,7 @@ import type { WorkspaceActor } from "../workspace/schemas";
 
 const stages = ["saved", "applied", "oa_received", "interview_scheduled", "offer_received", "rejected"] as const;
 const outreachStages = ["lead_discovered_in_datalake", "contacted", "jd_shared", "dates_finalized", "drive_completed"] as const;
-export const dashboardCommandSchema = z.strictObject({ role: z.enum(["student", "tpo", "company"]), text: z.string().trim().min(1).max(2000), jobId: z.uuid().optional(), forceNewCv:z.boolean().optional() }).refine(value=>!value.forceNewCv||(value.role==="student"&&Boolean(value.jobId)&&/\b(?:cv|resume)\b/i.test(value.text)),"Fresh CV generation requires a selected student role.");
+export const dashboardCommandSchema = z.strictObject({ role: z.enum(["student", "tpo", "company"]), text: z.string().trim().min(1).max(2000), jobId: z.uuid().optional(), forceNewCv:z.boolean().optional(), history: z.array(z.string().trim().min(1).max(2000)).max(4).optional() }).refine(value=>!value.forceNewCv||(value.role==="student"&&Boolean(value.jobId)&&/\b(?:cv|resume)\b/i.test(value.text)),"Fresh CV generation requires a selected student role.");
 export const dashboardIntentSchema = z.strictObject({
   action: z.enum(["summary", "applications", "opportunities", "job_search", "contacts", "candidates", "candidate_matching", "intelligence", "outreach", "cv", "scout", "combined_scout", "campus_action", "help"]),
   jobQuery: z.string().trim().min(1).max(200).nullable(),
@@ -35,6 +35,8 @@ export const dashboardIntentSchema = z.strictObject({
 export type DashboardIntent = z.infer<typeof dashboardIntentSchema>;
 export type DashboardCommandModel = {
   parseIntent(text: string, role: DashboardRole, actorId?: string): Promise<unknown>;
+  /** Rewrites a refinement of earlier requests into one standalone request. */
+  rewriteFollowUp?(history: string[], text: string, role: DashboardRole, actorId?: string): Promise<unknown>;
   invokeQuery?<T>(intent: DashboardIntent, execute: () => Promise<T>): Promise<T>;
 };
 type CommandDependencies = PlacementCommandDependencies & {
@@ -75,6 +77,13 @@ const isScout = (text: string) => {
     && (/\b(?:find|search|discover|scout)\b.*\b(?:companies|startups|alumni|contacts|recruiters|founders|leads)\b/i.test(query)
       || /^\s*alumni\b|\b(?:show|list|check|who|look\s+for)\b.*\balumni\b/i.test(query));
 };
+/** A refinement of the previous request rather than a new topic. Deliberately narrow. */
+export const isFollowUpRequest = (text: string) => {
+  const value = text.trim();
+  return /^(?:and|also|now|only|just|but|instead|same|what about|how about|filter|narrow|exclude|except|without|sort|limit|show only|only show)\b/i.test(value)
+    || /\b(?:those|these|them|ones|the same|instead|that one|from (?:that|this) list|of them)\b/i.test(value);
+};
+const followUpSchema = z.strictObject({ request: z.string().trim().min(1).max(2000) });
 const contains = (value: string | null | undefined, term: string) => (value ?? "").toLowerCase().includes(term.toLowerCase());
 const label = (value: string | null | undefined) => value?.replaceAll("_", " ") ?? "Not recorded";
 const word = (text: string, term: string) => new RegExp(`(?:^|[^a-z0-9])${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^a-z0-9])`, "i").test(text);
@@ -152,7 +161,7 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
     type CommandRequest = z.infer<typeof dashboardCommandSchema>;
     const State = Annotation.Root({
       value: Annotation<unknown>(), request: Annotation<CommandRequest>(), snapshot: Annotation<DashboardSnapshot>(),
-      intent: Annotation<DashboardIntent>(), result: Annotation<DashboardCommandResult>(),
+      intent: Annotation<DashboardIntent>(), result: Annotation<DashboardCommandResult>(), interpretedAs: Annotation<string | undefined>(),
     });
 
     async function resume(snapshot: DashboardSnapshot, { role, text, jobId, forceNewCv=false }: CommandRequest): Promise<DashboardCommandResult> {
@@ -234,6 +243,24 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
         if (snapshot.role !== state.request.role) throw new DashboardError("COMMAND_FORBIDDEN", "This command does not match your authenticated dashboard.", 403);
         return { snapshot };
       })
+      .addNode("resolve_follow_up", async (state) => {
+        const { request, snapshot } = state;
+        const history = request.history ?? [];
+        if (!history.length || request.forceNewCv || !isFollowUpRequest(request.text)) return {};
+        let rewritten: string;
+        if (snapshot.mode === "demo" || !dependencies.model?.rewriteFollowUp) {
+          // Fictional preview: deterministic and provider-free.
+          rewritten = `${history.at(-1)} ${request.text}`.slice(0, 2000);
+        } else {
+          status("Connecting this follow-up to your previous request.");
+          const parsed = followUpSchema.safeParse(await dependencies.model.rewriteFollowUp(history, request.text, request.role, snapshot.viewer.id));
+          if (!parsed.success) return {};
+          rewritten = parsed.data.request;
+        }
+        if (rewritten === request.text) return {};
+        status(`Treating this as a follow-up: “${rewritten}”`);
+        return { request: { ...request, text: rewritten }, interpretedAs: rewritten };
+      })
       .addNode("interpret", async (state) => {
         const { snapshot, request: { text, role } } = state;
         if (snapshot.mode === "live" && role !== "student" && isCampusChangeRequest(text)) return { intent: { ...blankIntent(), action: "campus_action" as const } };
@@ -277,12 +304,13 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
         const query = async () => queryDashboardSnapshot(state.snapshot, state.intent);
         return { result: state.snapshot.mode === "live" && dependencies.model?.invokeQuery ? await dependencies.model.invokeQuery(state.intent, query) : await query() };
       })
-      .addEdge(START, "validate_request").addEdge("validate_request", "load_scope").addEdge("load_scope", "interpret")
+      .addEdge(START, "validate_request").addEdge("validate_request", "load_scope").addEdge("load_scope", "resolve_follow_up").addEdge("resolve_follow_up", "interpret")
       .addConditionalEdges("interpret", (state) => state.intent.action === "campus_action" ? "campus_action" : state.intent.action === "candidate_matching"?"candidate_matching":state.intent.action === "intelligence"?"intelligence":state.intent.action === "cv" ? "resume" : state.snapshot.mode === "live" && state.intent.action === "combined_scout" ? "combined_scout" : state.snapshot.mode === "live" && state.intent.action === "scout" ? "scout" : state.snapshot.mode === "live" && state.intent.action === "job_search" ? "job_search" : "query_records", ["resume", "scout", "job_search", "combined_scout", "query_records","candidate_matching","intelligence", "campus_action"])
       .addEdge("resume", END).addEdge("scout", END).addEdge("job_search", END).addEdge("combined_scout", END).addEdge("query_records", END)
       .addEdge("candidate_matching",END).addEdge("intelligence",END).addEdge("campus_action", END)
       .compile();
-    return (await graph.invoke({ value }, { recursionLimit: 7 })).result;
+    const output = await graph.invoke({ value }, { recursionLimit: 8 });
+    return output.interpretedAs ? { ...output.result, followUp: { interpretedAs: output.interpretedAs } } : output.result;
   } };
 }
 

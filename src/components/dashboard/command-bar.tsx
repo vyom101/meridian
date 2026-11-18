@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, AudioLines, Check, CircleAlert, Download, FileText, LoaderCircle, MessageSquareText, Mic, RotateCcw, Square, X } from "lucide-react";
+import { ArrowUpRight, AudioLines, Check, CircleAlert, CornerDownRight, Download, FileText, LoaderCircle, MessageSquarePlus, MessageSquareText, Mic, RotateCcw, Square, X } from "lucide-react";
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from "react";
 import type { TailoredCv } from "../../db/schema/profile-types";
 import { DashboardStreamError, readDashboardCommandStream } from "../../lib/dashboard/command-stream";
@@ -21,7 +21,7 @@ export type CommandBarProps = {
 };
 
 export function getSafeResultHref(href: string | undefined, mode: DashboardMode): string | undefined {
-  if (!href || mode === "demo" || /[\u0000-\u0020]|%0[ad]/i.test(href)) return undefined;
+  if (!href || mode === "demo" || /[\u0000- ]|%0[ad]/i.test(href)) return undefined;
   try {
     const url = new URL(href);
     if (!["http:", "https:", "mailto:"].includes(url.protocol) || url.username || url.password) return undefined;
@@ -93,6 +93,10 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
   const [result, setResult] = useState<DashboardCommandResult | null>(null);
   const [resumeSessions, setResumeSessions] = useState<Array<{ key: string; jobId: string; answer: DashboardCommandResult & { resume: TailoredCv } }>>([]);
   const [lastCommand, setLastCommand] = useState<{ text: string; jobId?: string; forceNewCv: boolean } | null>(null);
+  // Recent requests let the assistant resolve follow-ups ("only the hybrid ones").
+  // Cleared by "New topic" and, via remount, by a role change.
+  const [conversation, setConversation] = useState<string[]>([]);
+  const conversationRef = useRef<string[]>([]);
   const input = useRef<HTMLTextAreaElement>(null);
   const draftRef = useRef("");
   const mounted = useRef(true);
@@ -142,13 +146,16 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
       const response = await fetch("/api/dashboard/command", {
         method: "POST", credentials: "same-origin", cache: "no-store", signal: controller.signal,
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ role, text, ...(jobId ? { jobId } : {}), ...(forceNewCv ? { forceNewCv: true } : {}) }),
+        body: JSON.stringify({ role, text, ...(jobId ? { jobId } : {}), ...(forceNewCv ? { forceNewCv: true } : {}), ...(conversationRef.current.length ? { history: conversationRef.current } : {}) }),
       });
       const answer = await readDashboardCommandStream(response, (event) => {
         if (mounted.current && request.current === controller && event.type === "status") setStatus(event.message);
       }, { signal: controller.signal });
       if (!mounted.current || request.current !== controller || controller.signal.aborted) return;
       setResult(answer);
+      const remembered = [...conversationRef.current, answer.followUp?.interpretedAs ?? text].slice(-4);
+      conversationRef.current = remembered;
+      setConversation(remembered);
       if (answer.mode === "live" && role === "student" && jobId && answer.resume) {
         const resume = answer.resume;
         const key = jobId + JSON.stringify(resume);
@@ -178,6 +185,11 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
 
   useImperativeHandle(ref, () => ({ focus() { input.current?.focus(); }, submit(text, jobId) { void submit(text, jobId); } }), [submit]);
 
+  function newTopic() {
+    conversationRef.current = [];
+    setConversation([]);
+    input.current?.focus();
+  }
   function toggleVoice() {
     if (request.current) return;
     if (speaking) { speech.current?.stop(); return; }
@@ -228,17 +240,17 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
           <textarea ref={input} id={`${id}-input`} className="command-input" rows={1} maxLength={maxCommandLength} value={draft} placeholder={prompts[0] ?? "Ask about applications, opportunities, or your next step…"} aria-describedby={`${helpId}${voiceError || requestError ? ` ${errorId}` : ""}`} onChange={(event) => { speech.current?.abort(); updateDraft(event.target.value); setRequestError(null); setVoiceError(null); setCancelled(false); }} onKeyDown={inputKey} />
           <div className="command-actions">
             {mode === "demo" || speaking ? <button type="button" className="command-mic" onClick={toggleVoice} disabled={!speechSupported || pending || voiceState === "stopping"} aria-label={!speechSupported ? "Voice input unavailable in this browser" : speaking ? "Stop voice input" : "Start voice input"} aria-pressed={speaking} title={!speechSupported ? "Type your request; this browser does not support voice input" : speaking ? "Stop voice input" : "Start voice input"}>{speaking ? <Square size={15} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}<span className="command-button-label">{speaking ? "Stop" : "Voice"}</span></button>
-              : <CloudVoiceInput disabled={pending} onBrowserVoice={speechSupported ? toggleVoice : undefined} onTranscript={(text) => {
+              : <CloudVoiceInput disabled={pending} onTypeInstead={() => input.current?.focus()} onBrowserVoice={speechSupported ? toggleVoice : undefined} onTranscript={(text) => {
                 const next = [draftRef.current.trimEnd(), text].filter(Boolean).join(" ");
                 if (next.length > maxCommandLength) throw Error("This transcript would exceed the 2,000-character command limit. Shorten your draft or record a shorter request.");
-                setVoiceError(null); updateDraft(next); input.current?.focus();
+                setVoiceError(null); updateDraft(next); queueMicrotask(() => input.current?.focus());
               }} />}
             <button type="submit" className="command-send" disabled={pending || !draft.trim() || draft.length > maxCommandLength} aria-label={pending ? "Sending request" : "Send request"}><span className="command-button-label">{pending ? "Sending" : "Send"}</span>{pending ? <LoaderCircle size={17} className="command-spinner" aria-hidden="true" /> : <ArrowUpRight size={17} aria-hidden="true" />}</button>
           </div>
         </div>
         <div className="command-footer">
           <div className="command-prompts" aria-label="Suggested requests">{prompts.map((prompt) => <button key={prompt} type="button" className="command-prompt" onClick={() => { void submit(prompt); }} disabled={pending}><span>{prompt}</span><ArrowUpRight size={13} className="command-prompt-icon" aria-hidden="true" /></button>)}</div>
-          <div className="command-help"><p id={helpId} className="command-hint">{mode === "live" || speechSupported ? "Enter to send · Voice stays a draft." : "Enter to send · Voice unavailable."}<span className="sr-only"> Shift+Enter for a new line. Review your draft before sending.</span></p>{draft.length > 1700 && <span className="command-character-count">{draft.length.toLocaleString()} / 2,000</span>}</div>
+          <div className="command-help"><p id={helpId} className="command-hint">{conversation.length ? "Follow-ups like “only hybrid” use your recent requests · " : ""}{mode === "live" || speechSupported ? "Enter to send · Voice stays a draft." : "Enter to send · Voice unavailable."}<span className="sr-only"> Shift+Enter for a new line. Review your draft before sending.</span></p>{conversation.length > 0 && <button type="button" className="command-new-topic text-action" disabled={pending} onClick={newTopic}><MessageSquarePlus size={14} aria-hidden="true" />New topic</button>}{draft.length > 1700 && <span className="command-character-count">{draft.length.toLocaleString()} / 2,000</span>}</div>
         </div>
       </form>
       <div className="command-status" role="status" aria-live="polite" aria-atomic="true">{speaking ? <span className="command-status-content"><AudioLines size={16} aria-hidden="true" /><span>{voiceStatus}</span></span> : status ? <><span className="command-status-content">{pending ? <LoaderCircle size={16} className="command-spinner" aria-hidden="true" /> : result ? <Check size={16} aria-hidden="true" /> : cancelled ? <Square size={14} aria-hidden="true" /> : null}<span>{status}</span></span>{pending && <button type="button" className="command-cancel" onClick={() => { request.current?.abort(); }}><Square size={13} aria-hidden="true" /> Stop request</button>}</> : null}</div>
@@ -246,6 +258,7 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
       {cancelled && lastCommand && <button type="button" className="command-retry" disabled={pending} onClick={() => { void submit(lastCommand.text, lastCommand.jobId, lastCommand.forceNewCv); }}><RotateCcw size={14} aria-hidden="true" /> Retry request</button>}
       {result && <section className="assistant-result" aria-labelledby={resultId}>
         <div className="assistant-heading"><div className="assistant-heading-main"><h3 id={resultId}>{result.title}</h3><span className="assistant-complete-icon assistant-ready"><Check size={15} aria-hidden="true" /> Ready</span>{result.mode === "demo" && <span className="assistant-sample">Sample answer · fictional records</span>}</div><button type="button" className="assistant-dismiss" aria-label="Dismiss assistant answer" onClick={() => { setResult(null); setStatus(""); }}><X size={17} aria-hidden="true" /></button></div>
+        {result.followUp && <p className="assistant-follow-up"><CornerDownRight size={14} aria-hidden="true" />Understood as “{result.followUp.interpretedAs}”</p>}
         <p className="assistant-message">{result.message}</p>
         {result.proposal && <CampusProposalReview key={result.proposal.token} proposal={result.proposal} onApplied={() => {
           window.dispatchEvent(new Event("placement:campus-changed"));

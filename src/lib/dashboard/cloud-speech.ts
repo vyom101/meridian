@@ -23,10 +23,21 @@ export function browserAudioDependencies(): Dependencies {
       return { mimeType: recorder.mimeType, start: () => recorder.start(1000), stop: () => recorder.stop(), detach() { recorder.ondataavailable = null; recorder.onstop = null; recorder.onerror = null; } };
     },
     async transcribe(audio, signal) {
-      const response = await fetch("/api/dashboard/voice", { method: "POST", credentials: "same-origin", cache: "no-store", signal,
-        headers: { "content-type": audio.type.split(";")[0], "x-audio-consent": "groq" }, body: audio });
-      const result = await response.json();
-      if (!response.ok) throw Error(typeof result.error?.message === "string" ? result.error.message : "Transcription failed. Please try again.");
+      // The recorder combines user cancellation with a deadline. Cancellation is
+      // rethrown untouched (the recorder ignores it); a deadline is explained.
+      const aborted = (error: unknown) => signal.reason instanceof DOMException && signal.reason.name === "TimeoutError"
+        ? Error("Transcription took too long. Retry with a shorter recording, or type your request.") : error;
+      let response: Response;
+      try {
+        response = await fetch("/api/dashboard/voice", { method: "POST", credentials: "same-origin", cache: "no-store", signal,
+          headers: { "content-type": audio.type.split(";")[0], "x-audio-consent": "groq" }, body: audio });
+      } catch (error) {
+        if (signal.aborted) throw aborted(error);
+        throw Error("Could not reach voice transcription. Check your internet connection, then retry or type your request.");
+      }
+      const result = await response.json().catch(() => null);
+      if (signal.aborted) throw aborted(signal.reason);
+      if (!response.ok || !result) throw Error(typeof result?.error?.message === "string" ? result.error.message : "Voice transcription is unavailable. Try again or type your request.");
       if (typeof result.text !== "string" || !result.text.trim() || result.text.length > 2000) throw Error("No usable speech was returned. Try a shorter recording.");
       return result.text.trim();
     },
@@ -48,10 +59,11 @@ export function createCloudSpeechRecorder(dependencies: Dependencies, callbacks:
   let cancelTimer: (() => void) | undefined;
   let upload: AbortController | null = null;
   const setState = (value: CloudSpeechState) => { state = value; if (!disposed) callbacks.onState(value); };
+  function releaseTracks() { stream?.getTracks().forEach((track) => track.stop()); stream = null; }
   function release(stopRecorder = true) {
     cancelTimer?.(); cancelTimer = undefined;
     if (recorder) { const previous = recorder; recorder = null; previous.detach(); if (stopRecorder) { try { previous.stop(); } catch { /* Already stopped. */ } } }
-    stream?.getTracks().forEach((track) => track.stop()); stream = null;
+    releaseTracks();
   }
   function cancel() {
     version++; upload?.abort(); upload = null; release(); chunks = []; size = 0; audio = null;
@@ -63,6 +75,9 @@ export function createCloudSpeechRecorder(dependencies: Dependencies, callbacks:
     cancelTimer?.(); cancelTimer = undefined;
     setState("stopping");
     try { recorder?.stop(); } catch { fail("The recording could not finish. Please record again."); }
+    // MediaRecorder's final data/stop events are asynchronous. Release the mic
+    // now, while keeping the handlers attached to collect that final audio.
+    releaseTracks();
   }
   return {
     async start() {
@@ -98,6 +113,12 @@ export function createCloudSpeechRecorder(dependencies: Dependencies, callbacks:
       }
     },
     stop,
+    interrupt() {
+      if (disposed) return false;
+      if (state === "starting") { cancel(); return true; }
+      if (state === "recording") { stop(); return true; }
+      return false;
+    },
     async transcribe() {
       if (disposed || state !== "ready" || !audio) return;
       const attempt = version;

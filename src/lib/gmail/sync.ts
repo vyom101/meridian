@@ -56,8 +56,13 @@ export function createGmailSync({ store, client, tracker, decrypt, maxMessagesPe
             // A rejected evidence check is local to this message. Persist its
             // review receipt before continuing; outages and failed saves must
             // still leave the cursor pending for a later successful attempt.
-            if(!(error instanceof TrackerError)||error.code!=="UNSUPPORTED_CLASSIFICATION")throw error;
-            await store.apply({studentId:claim.studentId,leaseId:claim.leaseId,messageId:message.id,threadId:message.threadId,receivedAt:message.receivedAt,update:null,review:true,reviewReason:"unsupported_evidence"});
+            // A message the AI cannot classify (after its retry) is also local to this
+            // message: mark it for review so one odd email cannot block every later one.
+            const reviewReason=!(error instanceof TrackerError)?null:error.code==="UNSUPPORTED_CLASSIFICATION"?"unsupported_evidence"
+              :error.code==="TRACKER_INPUT_TOO_LARGE"?"message_too_large"
+              :["TRACKER_INVALID_OUTPUT","TRACKER_MODEL_INCOMPLETE","TRACKER_MODEL_REFUSED","INVALID_TRACKER_CLASSIFICATION"].includes(error.code)?"ai_unclassified":null;
+            if(!reviewReason)throw error;
+            await store.apply({studentId:claim.studentId,leaseId:claim.leaseId,messageId:message.id,threadId:message.threadId,receivedAt:message.receivedAt,update:null,review:true,reviewReason});
           }
           if (Date.now() - startedAt > timeBudgetMs) throw new TrackerError("GMAIL_BATCH_PENDING", "More mailbox work remains; retry from the saved cursor.");
         }

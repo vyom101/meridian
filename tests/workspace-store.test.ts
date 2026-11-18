@@ -37,11 +37,21 @@ describe("persisted student workspace", () => {
 
   it("saves the complete owned profile and explicit consent without changing identity or another student", async () => {
     expect(await store.writeProfile(student, profileInput)).toEqual(profileInput);
-    expect(await store.readProfile(student)).toEqual(profileInput);
+    expect(await store.readProfile(student)).toEqual({ ...profileInput, knownColleges: [] });
     const rows = await pg.query<{ id: string; email: string; role: string; full_name: string; cgpa: string }>("SELECT id,email,role,full_name,cgpa FROM users ORDER BY id");
     expect(rows.rows[0]).toMatchObject({ email: "student@example.com", role: "student", full_name: "Student Example", cgpa: "10.00" });
     expect(rows.rows[1]).toMatchObject({ email: "other@example.com", full_name: "Other", cgpa: null });
     expect((await pg.query("SELECT profile_complete,college_sharing FROM app_runtime.account_access WHERE user_id=$1", [studentId])).rows).toEqual([{ profile_complete: true, college_sharing: true }]);
+  });
+
+  it("saves one official college spelling and lists colleges that have a placement officer", async () => {
+    await pg.query("INSERT INTO users(id,role,full_name,email,college_name) VALUES ('10000000-0000-4000-8000-000000000009','tpo','Officer','tpo@example.com','St. Francis Institute of Technology')");
+    await pg.query("INSERT INTO app_runtime.account_access(user_id) VALUES ('10000000-0000-4000-8000-000000000009')");
+    const saved = await store.writeProfile(student, { profile: { ...profileInput.profile, collegeName: "  sfit " } });
+    expect(saved.profile.collegeName).toBe("St. Francis Institute of Technology");
+    await store.writeProfile(other, { profile: { ...profileInput.profile, fullName: "Other Student", collegeName: "Example   College" } });
+    expect((await pg.query("SELECT college_name FROM users WHERE id IN ($1,$2) ORDER BY id", [studentId, otherId])).rows).toEqual([{ college_name: "St. Francis Institute of Technology" }, { college_name: "Example College" }]);
+    expect((await store.readProfile(student)).knownColleges).toEqual(["St. Francis Institute of Technology"]);
   });
 
   it("rolls back profile changes when the consent write fails", async () => {

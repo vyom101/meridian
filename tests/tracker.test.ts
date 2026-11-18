@@ -46,6 +46,16 @@ describe("Agent 3 classification and bound stage tool", () => {
     expect(state.events).toEqual([expect.objectContaining({ update: null, review: true, reviewReason: "missing_role" })]);
   });
   it.each([
+    ["Please complete the coding challenge on HackerEarth for the Developer role at Acme.", "coding challenge on HackerEarth"],
+    ["Your Codility test for the Developer role at Acme is ready.", "Your Codility test"],
+    ["Acme invites you to a CodeSignal General Coding Framework for the Developer role.", "CodeSignal General Coding Framework"],
+    ["Please submit the take home assignment for the Developer role at Acme.", "take home assignment"],
+  ])("accepts common assessment platforms and assignments as OA evidence: %s", async (body, stage_evidence) => {
+    const state = setup({ classification: { ...classification, stage_evidence } });
+    await state.service.processMessage(studentId, leaseId, { ...message, body });
+    expect(state.events).toEqual([expect.objectContaining({ update: expectedUpdate })]);
+  });
+  it.each([
     { ...classification, company_name: "Invented" },
     { ...classification, stage_evidence: "Congratulations on your offer" },
     { ...classification, new_stage: "offer_received" },
@@ -101,14 +111,31 @@ describe("Tracker LangChain adapter", () => {
     let failure: unknown;
     try { await createLangChainTrackerModel(factory).classify(message); } catch (error) { failure = error; }
     expect(failure).toMatchObject({ code });
-    expect(calls).toBe(1);
+    // Malformed structured output gets exactly one fresh attempt; other failures none.
+    expect(calls).toBe(status === 400 ? 2 : 1);
     expect(JSON.stringify(failure)).not.toContain("private-");
     expect((failure as Error).message).not.toContain("private-");
     if (status === 429) expect((failure as Error).message).toContain("60 seconds");
   });
 
+  it("retries once after a malformed classification and accepts the second answer", async () => {
+    const state = scripted([response([outputMessage({ private_field: "x" })]), response([outputMessage(classification)])]);
+    await expect(state.model.classify(message)).resolves.toEqual(classification);
+    expect(state.requests).toHaveLength(2);
+  });
+
+  it("treats empty strings, unknown stages and over-long names from the model as absent", async () => {
+    const state = scripted([response([outputMessage({ ...classification, company_name: "  ", role_evidence: "", new_stage: "Assessment", role_title: "x".repeat(400) })])]);
+    await expect(state.model.classify(message)).resolves.toEqual({ ...classification, company_name: null, role_evidence: null, new_stage: null, role_title: null });
+  });
+
+  it("clears every field of an unrelated email", async () => {
+    const state = scripted([response([outputMessage({ ...classification, is_recruitment_related: false })])]);
+    await expect(state.model.classify(message)).resolves.toEqual({ is_recruitment_related: false, company_name: null, role_title: null, new_stage: null, company_evidence: null, role_evidence: null, stage_evidence: null });
+  });
+
   it("identifies invalid structured classifications without exposing the draft", async () => {
-    await expect(scripted([response([outputMessage({ private_field: "private-email-text" })])]).model.classify(message)).rejects.toMatchObject({ code: "TRACKER_INVALID_OUTPUT" });
+    await expect(scripted([response([outputMessage({ private_field: "private-email-text" })]), response([outputMessage({ private_field: "private-email-text" })])]).model.classify(message)).rejects.toMatchObject({ code: "TRACKER_INVALID_OUTPUT" });
   });
 
   it("uses the exact prompt and strict Structured Outputs for classification", async () => {

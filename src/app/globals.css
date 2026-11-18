@@ -8,6 +8,27 @@
 .cloud-voice-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
 .cloud-voice-note { color: var(--quiet); }
 .cloud-voice-dialog .text-action { margin-top: 12px; }
+.cloud-voice-status { align-items: flex-start; gap: 12px; padding: 16px; background: var(--muted); border-radius: 8px; }
+.cloud-voice-status strong { display: block; font-size: 15px; line-height: 1.5; }
+.cloud-voice-status p { margin: 5px 0 0; font-weight: 400; }
+.cloud-voice-state-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0; }
+.cloud-voice-status[data-state="recording"] { background: #f5dfd5; color: #7b3524; }
+.cloud-voice-status[data-state="transcribing"] { background: var(--cool-card); }
+.cloud-voice-type { display: inline-flex; align-items: center; gap: 8px; }
+.cloud-voice-dialog .cloud-voice-timer { margin: -8px 0 16px; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.cloud-voice-timer span { color: var(--foreground); font-weight: 750; }
+.cloud-voice-dialog .cloud-voice-interruption { padding: 12px 14px; border-radius: 8px; background: var(--cool-card); color: var(--foreground); }
+@media (max-width: 700px), (pointer: coarse) and (max-height: 700px) {
+  .cloud-voice-dialog { width: min(540px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 22px; }
+  .cloud-voice-dialog h2 { font-size: 30px; }
+  .cloud-voice-dialog p { font-size: 14px; }
+  .cloud-voice-dialog button { min-height: 48px; font-size: 14px; }
+  .cloud-voice-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cloud-voice-actions > button { min-width: 0; justify-content: center; white-space: normal; line-height: 1.4; padding: 10px 8px; gap: 6px; }
+  .cloud-voice-type { width: 100%; justify-content: center; }
+  .command-actions .command-mic { min-height: 48px; min-width: 48px; }
+  .command-mic .command-button-label { display: inline; }
+}
 
 :root {
   --background: #EAE7DC;

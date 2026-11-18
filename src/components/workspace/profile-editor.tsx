@@ -15,6 +15,7 @@ export function ProfileEditor() {
   const [undoImport, setUndoImport] = useState<Profile | null>(null);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const [knownColleges, setKnownColleges] = useState<string[]>([]);
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/workspace/profile", { credentials: "same-origin", cache: "no-store", signal: controller.signal }).then(async (response) => {
@@ -22,6 +23,7 @@ export function ProfileEditor() {
       const data = await response.json();
       if (!data.profile) throw new Error("Your profile could not be loaded. Please retry.");
       setProfile(data.profile);
+      setKnownColleges(Array.isArray(data.knownColleges) ? data.knownColleges.filter((name: unknown): name is string => typeof name === "string").slice(0, 200) : []);
       setError("");
     }).catch((failure) => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Your profile could not be loaded."); });
     return () => controller.abort();
@@ -47,7 +49,7 @@ export function ProfileEditor() {
     {undoImport && <div><button className="text-action" type="button" disabled={pending || importing} onClick={() => { setProfile(undoImport); setUndoImport(null); }}>Undo CV import</button></div>}
     <fieldset id="profile-essentials" tabIndex={-1} disabled={pending || importing}><legend>The essentials</legend><div className="form-grid">
       <label>Full name<input required maxLength={160} autoComplete="name" value={profile.fullName} onChange={(e) => update("fullName", e.target.value)} /></label>
-      <label>College<input required maxLength={200} autoComplete="organization" value={profile.collegeName} onChange={(e) => update("collegeName", e.target.value)} /></label>
+      <label>College<input required maxLength={200} autoComplete="organization" list="known-colleges" value={profile.collegeName} onChange={(e) => update("collegeName", e.target.value)} />{knownColleges.length > 0 && <span className="form-section-note">Choose your college from the list so your placement team can see your progress.</span>}</label>{knownColleges.length > 0 && <datalist id="known-colleges">{knownColleges.map((name) => <option key={name} value={name} />)}</datalist>}
       <label>Graduation year<input type="number" min={1950} max={2100} value={profile.graduationYear ?? ""} onChange={(e) => update("graduationYear", e.target.value ? Number(e.target.value) : null)} /></label>
       <label>CGPA (out of 10)<input type="number" min={0} max={10} step="0.01" value={profile.cgpa ?? ""} onChange={(e) => update("cgpa", e.target.value ? Number(e.target.value) : null)} /></label>
       <label>GitHub username <span>Optional</span><input maxLength={39} autoCapitalize="none" spellCheck={false} value={profile.githubUsername ?? ""} onChange={(e) => update("githubUsername", e.target.value || null)} placeholder="Your public GitHub username" /></label>

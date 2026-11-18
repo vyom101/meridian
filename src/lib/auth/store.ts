@@ -6,13 +6,14 @@ import * as schema from "../../db/schema";
 import { DashboardError } from "../dashboard/read-model";
 import type { DashboardSession } from "../dashboard/session";
 import type { GoogleIdentity, WorkspaceAccount } from "./types";
+import { normalizeCollegeName } from "../college-name";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 const { users, companies, accountAccess, accountInvitations } = schema;
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const emailSchema = z.email().max(320).transform((value) => value.toLowerCase());
 const identitySchema = z.strictObject({ subject: z.string().min(1).max(255).regex(/^[\x21-\x7e]+$/), email: emailSchema, fullName: z.string().trim().min(1).max(160) });
-const invitationSchema = z.strictObject({ email: emailSchema, role: z.enum(["tpo", "company"]), collegeName: z.string().trim().min(1).max(180), companyId: z.uuid().optional(), expiresInHours: z.number().int().min(1).max(168).default(24) }).superRefine((value, context) => {
+const invitationSchema = z.strictObject({ email: emailSchema, role: z.enum(["tpo", "company"]), collegeName: z.string().trim().min(1).max(180).transform(normalizeCollegeName), companyId: z.uuid().optional(), expiresInHours: z.number().int().min(1).max(168).default(24) }).superRefine((value, context) => {
   if ((value.role === "company") !== Boolean(value.companyId)) context.addIssue({ code: "custom", path: ["companyId"], message: "Company representatives require one company; placement officers cannot have a company grant." });
 });
 export type InvitationInput = z.input<typeof invitationSchema>;

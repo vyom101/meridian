@@ -23,6 +23,10 @@ describe("people-first alumni discovery", () => {
     expect(query).not.toMatch(/\balumni\b|Vice President/i);
     expect(alumniSearchQuery(filters)).toContain('"Vice President"');
   });
+  it("retrieves VP+ profiles titled VP, founder or chief and HR titles beyond 'recruiter'", () => {
+    expect(alumniSearchQuery(filters)).toMatch(/\bVP\b.*\bfounder\b.*\bCTO\b/);
+    expect(alumniSearchQuery({ ...filters, seniority_level: "recruiter" })).toContain('"talent acquisition"');
+  });
   it("binds a person's city without also requiring their employer to be headquartered there", async () => {
     const card = { company_name: "Acme", company_location: "London", contact_id: "person", contact_name: candidate.full_name, seniority_level: "vp", person_location: "Mumbai", is_alumni: true, alumni_college_name: college, action: { type: "linkedin", url: person.url }, contact_provenance: candidate.evidence } as ScoutCard;
     const reads: unknown[] = [];

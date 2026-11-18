@@ -8,7 +8,7 @@ export type TrackerModel = { classify(message: GmailMessage): Promise<unknown>; 
 const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
 const stageEvidence: Record<StageUpdate["new_stage"], RegExp> = {
   applied: /\b(application|applied|applying|confirmation|submitted)\b/i,
-  oa_received: /\b(assessment|hackerrank|mettl|unstop|take-home|coding test|online test)\b/i,
+  oa_received: /\b(assessment|hackerrank|hackerearth|mettl|unstop|codility|codesignal|imocha|amcat|take[- ]home|assignment|coding (?:test|challenge|round)|online test|aptitude test)\b/i,
   interview_scheduled: /\b(interview|calendly|google meet|scheduling)\b/i,
   offer_received: /\b(offer|offer letter|selection confirmation|selected|pleased to offer)\b/i,
   rejected: /\b(unfortunately|not moving forward|not selected|reject(?:ed|ion)?|unsuccessful)\b/i,

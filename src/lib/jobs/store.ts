@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { jobQueryTerms, needsWordBoundary } from "./query-terms";
 import { and, asc, desc, eq, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
@@ -22,9 +23,16 @@ export function createJobsStore(db: JobsDatabase) {
       const job = schema.jobs, source = schema.jobSources, company = schema.companies;
       const at = new Date();
       const conditions: SQL[] = [eq(source.isOpen, true), ne(source.provider, "manual"), includeStale ? catalogPublicJobWhere(db, job.id) : openPublicJobWhere(db, job.id, at)];
-      for (const term of search.query?.split(/\s+/).filter(Boolean).slice(0, 20) ?? []) {
-        const pattern = `%${escapeLike(term)}%`;
-        conditions.push(or(sql`${job.title} ilike ${pattern}`, sql`${company.name} ilike ${pattern}`, sql`${job.jdRawText} ilike ${pattern}`)!);
+      for (const term of jobQueryTerms(search.query)) {
+        conditions.push(or(...term.alternatives.flatMap((alternative) => {
+          if (needsWordBoundary(alternative)) {
+            // Postgres word boundaries; the term is alphanumeric, so nothing needs escaping.
+            const word = `\\m${alternative}\\M`;
+            return [sql`${job.title} ~* ${word}`, sql`${company.name} ~* ${word}`, sql`${job.jdRawText} ~* ${word}`];
+          }
+          const pattern = `%${escapeLike(alternative)}%`;
+          return [sql`${job.title} ilike ${pattern}`, sql`${company.name} ilike ${pattern}`, sql`${job.jdRawText} ilike ${pattern}`];
+        }))!);
       }
       if (search.location) conditions.push(sql`${job.location} ilike ${`%${escapeLike(search.location)}%`}`);
       const uniqueJobs = db.selectDistinctOn([job.id], {

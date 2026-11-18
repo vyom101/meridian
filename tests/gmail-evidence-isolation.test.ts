@@ -45,7 +45,15 @@ describe("one unsupported email cannot block Gmail history",()=>{
     await state.sync.process({emailAddress:"related@example.com",historyId:"20"});
     expect(state.counts()).toEqual({classifications:2,stageCalls:1});
   });
-  it.each(["TRACKER_RATE_LIMITED","TRACKER_INVALID_OUTPUT","FORBIDDEN_TRACKER_UPDATE"])("keeps %s failures pending instead of silently receipting them",async(code)=>{
+  it("sets aside an email the AI cannot classify for review and keeps tracking the rest",async()=>{
+    const state=setup("TRACKER_INVALID_OUTPUT");
+    await expect(state.sync.process({emailAddress:"related@example.com",historyId:"20"})).resolves.toBeUndefined();
+    const receipts=await fixture.pg.query<{message_id:string;outcome:string;notification:string}>("SELECT message_id,outcome,notification FROM agent_runtime.gmail_receipts ORDER BY message_id");
+    expect(receipts.rows).toMatchObject([{message_id:"bad-1",outcome:"needs_review",notification:expect.stringContaining("Ask AI to take another look")},{message_id:"valid-2",outcome:"needs_review"}]);
+    expect((await store.readMailbox("related@example.com"))?.historyId).toBe("20");
+    expect(state.counts()).toEqual({classifications:2,stageCalls:0});
+  });
+  it.each(["TRACKER_RATE_LIMITED","TRACKER_AUTH_FAILED","FORBIDDEN_TRACKER_UPDATE"])("keeps %s failures pending instead of silently receipting them",async(code)=>{
     const state=setup(code);
     await expect(state.sync.process({emailAddress:"related@example.com",historyId:"20"})).rejects.toMatchObject({code});
     expect((await store.readMailbox("related@example.com"))?.historyId).toBe("10");

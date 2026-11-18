@@ -23,6 +23,7 @@ const reviewExplanations = {
   message_too_large: "The email is too large for automatic tracking.",
   unreadable_message: "The email text could not be read for automatic tracking.",
   unsupported_evidence: "The suggested company, role or application stage could not be verified from the email evidence.",
+  ai_unclassified: "The AI could not read this email reliably. Ask AI to take another look, or check it in Gmail.",
 };
 
 export function createTrackerStore(db: Database) {

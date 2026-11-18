@@ -10,6 +10,7 @@ export const candidateMatchSchema = z.strictObject({
   id: z.uuid(), fullName: z.string(), collegeName: z.string(), cgpa: z.number().nullable(),
   similarity: z.number().min(-1).max(1), matchedSkills: z.array(z.string()), missingSkills: z.array(z.string()),
   projects: z.array(projectSchema).max(4), eligibilityNotes: z.array(z.string()), inputLimited: z.boolean(),
+  explanation: z.strictObject({ summary: z.string(), evidence: z.array(z.strictObject({ skill: z.string(), projects: z.array(z.strictObject({ name: z.string(), url: z.url() })) })) }).optional(),
 });
 export const candidateMatchResponseSchema = z.strictObject({
   jobId: z.uuid(), jobTitle: z.string(), model: z.string(), generatedAt: z.iso.datetime(),

@@ -43,6 +43,9 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
   const [error, setError] = useState(""), [message, setMessage] = useState("");
   const [reviewSummary,setReviewSummary]=useState<GmailReviewSummary|null>(null);
   const [reviewing,setReviewing]=useState(false);
+  // A review asked for during the post-check waiting interval starts by itself
+  // once the interval ends, instead of failing and asking the student to retry.
+  const [queuedReview,setQueuedReview]=useState<string[]|null>(null);
   const busy = useRef(false);
   const latestEvents = useRef("");
   const reconnectRequired=isGmailReconnectRequired(status?.lastErrorCode);
@@ -71,7 +74,7 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
     const controller = new AbortController();
     let stopped = false;
     const poll = async () => {
-      if (document.visibilityState !== "visible" || busy.current || stopped) return;
+      if (document.visibilityState !== "visible" || busy.current || stopped || queuedReview) return;
       busy.current = true;
       try {
         const value = await request("POST", "/sync", controller.signal);
@@ -87,7 +90,7 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
     };
     const timer = window.setInterval(() => { void poll(); }, 60_000);
     return () => { stopped = true; controller.abort(); window.clearInterval(timer); };
-  }, [status?.connected, status?.resyncRequired, reconnectRequired, router, showFailure]);
+  }, [status?.connected, status?.resyncRequired, reconnectRequired, router, showFailure, queuedReview]);
 
   async function sync() {
     if (busy.current) return;
@@ -113,6 +116,7 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
     try {
       const response=await fetch(`${endpoint}/review`,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({messageIds,consent:true})});
       const value=await response.json();
+      if(!response.ok&&value.error?.code==="GMAIL_REVIEW_WAIT"){setQueuedReview(messageIds);return;}
       if(!response.ok)throw new Error(value.error?.message??"AI review could not finish. The remaining emails are still available for review.");
       setReviewSummary(value);
     }catch(failure){setError(failure instanceof Error?failure.message:"AI review could not finish.");}
@@ -123,6 +127,13 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
       busy.current=false;setPending(false);setReviewing(false);
     }
   }
+  useEffect(()=>{
+    if(!queuedReview)return;
+    const timer=window.setTimeout(()=>{setQueuedReview(null);void review(queuedReview);},62_000);
+    return ()=>window.clearTimeout(timer);
+    // review is recreated each render; the queued IDs are the only trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[queuedReview]);
   async function resolve(input:GmailResolution) {
     if(busy.current){setError("An inbox check is running. Your choices are kept; wait briefly, then save the review again.");return;}
     busy.current=true;setPending(true);setError("");setMessage("");setReviewSummary(null);
@@ -157,8 +168,8 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
     {status?.connected&&flaggedIds.length>0&&<div className={styles.review}>
       <h3>Let AI take another look</h3>
       <p>The reviewer checks up to three flagged emails against your saved companies, roles and linked conversations. Clicking sends each selected email’s sender, subject and text plus those application details to the configured AI provider. Only supported stage changes are saved; full emails and attachments are not stored.</p>
-      <button type="button" className="subtle-button" disabled={pending} onClick={()=>{void review(flaggedIds);}}><Sparkles aria-hidden="true"/>{reviewing?"AI is reviewing…":`Review ${flaggedIds.length} flagged ${flaggedIds.length===1?"email":"emails"}`}</button>
-      <p className="quiet-note">Save the company and role first if they are missing from your applications.</p>
+      <button type="button" className="subtle-button" disabled={pending||!!queuedReview} onClick={()=>{void review(flaggedIds);}}><Sparkles aria-hidden="true"/>{reviewing?"AI is reviewing…":queuedReview?"Review starts in about a minute…":`Review ${flaggedIds.length} flagged ${flaggedIds.length===1?"email":"emails"}`}</button>
+      {queuedReview?<p className={styles.progress} role="status">An inbox check just ran. The AI review will start automatically in about a minute; keep this page open.</p>:<p className="quiet-note">Save the company and role first if they are missing from your applications.</p>}
     </div>}
     {reviewSummary&&<p className={reviewSummary.needsInput||reviewSummary.remaining?styles.progress:"form-success"} role="status">AI reviewed {reviewSummary.reviewed} {reviewSummary.reviewed===1?"email":"emails"}: {reviewSummary.updated} stage {reviewSummary.updated===1?"update":"updates"}, {reviewSummary.unchanged} left unchanged, {reviewSummary.ignored} not application updates, {reviewSummary.needsInput} still {reviewSummary.needsInput===1?"needs":"need"} your input.{reviewSummary.remaining>0?` ${reviewSummary.remaining} selected emails remain for another review.`:""}</p>}
     {status&&<GmailInboxActivity recentEvents={status.recentEvents} emailAddress={status.emailAddress} onReview={status.connected?(id)=>{void review([id]);}:undefined} reviewPending={pending} onResolve={resolve} applications={applications}/>}

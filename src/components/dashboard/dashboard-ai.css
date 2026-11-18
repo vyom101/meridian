@@ -1,0 +1,71 @@
+/* Daily brief and follow-up conversation styles, loaded by the dashboard shell. */
+.assistant-follow-up { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: #535b47; overflow-wrap: anywhere; }
+.assistant-follow-up svg { flex: none; }
+.command-bar .command-new-topic { display: inline-flex; flex: none; align-items: center; gap: 5px; min-height: 40px; padding: 0 4px; font-size: 12px; white-space: nowrap; color: var(--lime); }
+.daily-brief { margin-top: 18px; padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); color: var(--ink); }
+.daily-brief-heading { display: flex; align-items: center; gap: 12px; }
+.daily-brief-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 700; }
+.daily-brief-note { font-size: 12px; color: #535b47; }
+.daily-brief-hide { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.daily-brief-hide:hover { background: var(--background); }
+.daily-brief-items { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 2px; }
+.daily-brief-item { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.daily-brief-item:first-child { border-top: 0; }
+.daily-brief-icon { color: #535b47; }
+.daily-brief-text { min-width: 0; }
+.daily-brief-title { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.daily-brief-detail { margin: 2px 0 0; font-size: 13px; color: #535b47; line-height: 1.5; overflow-wrap: anywhere; }
+.daily-brief-action { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px; border: 1px solid var(--ink); border-radius: 999px; background: transparent; color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; text-decoration: none; }
+.daily-brief-action:hover { background: var(--lime); }
+.daily-brief-restore { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; min-height: 40px; }
+@media (max-width: 700px) {
+  .daily-brief { padding: 14px 16px; }
+  .daily-brief-item { grid-template-columns: auto 1fr; }
+  .daily-brief-action { grid-column: 2; justify-self: start; }
+}
+
+/* ---- Phone / Android app ---- */
+.mobile-tabbar { display: none; }
+@media (max-width: 850px) {
+  .dashboard-app { -webkit-tap-highlight-color: transparent; }
+  .dashboard-body { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .dashboard-topbar { padding-top: max(18px, env(safe-area-inset-top)); }
+  .mobile-tabbar {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    position: fixed; inset: auto 0 0 0; z-index: 40;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: var(--background); border-top: 1px solid var(--ink);
+    box-shadow: 0 -6px 18px #1b211b14;
+  }
+  .mobile-tabbar a, .mobile-tabbar button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    min-height: 52px; border-radius: 12px; font-size: 11px; font-weight: 600; color: var(--ink); opacity: .72;
+  }
+  .mobile-tabbar svg { width: 21px; height: 21px; }
+  .mobile-tabbar a[aria-current] { opacity: 1; background: color-mix(in srgb, var(--lime) 55%, transparent); }
+  .mobile-tabbar button { opacity: 1; background: var(--ink); color: var(--lime); }
+  .mobile-tabbar a:active, .mobile-tabbar button:active { transform: scale(.96); }
+  /* Section links land below the sticky-free topbar, not under it. */
+  .dashboard-content [id] { scroll-margin-top: 12px; }
+}
+@media (max-width: 600px) {
+  /* Touch targets: at least 44px tall, and text that stays readable on a phone. */
+  .mobile-menu { width: 44px; height: 44px; }
+  .command-input { font-size: 16px; min-height: 44px; }
+  .command-mic, .command-send { min-width: 44px; min-height: 44px; }
+  .command-prompt { font-size: 13px; min-height: 40px; }
+  .command-hint, .command-mode { font-size: 12px; }
+  .primary-button, .subtle-button, .light-button { min-height: 44px; font-size: 13px; }
+  .daily-brief-action, .daily-brief-hide, .daily-brief-restore { min-height: 44px; }
+  .daily-brief-hide { min-width: 44px; }
+  .section-heading p, .record-identity p, .panel-footer, .workspace-footer p { font-size: 13px; }
+  .record-identity h3 { font-size: 14px; }
+  .application-stage-tabs button, .application-view-switch button { min-height: 40px; font-size: 12px; }
+  .search-field input, .select-field select { font-size: 16px; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .mobile-tabbar a:active, .mobile-tabbar button:active { transform: none; } }
+@media (max-width: 600px) {
+  .command-input { resize: none; line-height: 1.4; padding-top: 11px; padding-bottom: 11px; }
+  .command-input-row .command-button-label { display: none; }
+  .daily-brief { margin-bottom: 28px; }
+}

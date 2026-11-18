@@ -46,6 +46,19 @@ describe("persisted job ingestion and read-through", () => {
     expect((await pg.query("SELECT headcount_range,hq_location,work_policy FROM companies")).rows).toEqual([{ headcount_range: null, hq_location: null, work_policy: null }]);
     expect((await pg.query("SELECT count(*)::int n FROM contacts_and_alumni")).rows).toEqual([{ n: 0 }]);
   });
+  it("matches role synonyms, ignores filler words and keeps short terms whole-word", async () => {
+    const posting = (id: string, title: string, description: string): DiscoveredJob => ({ ...job(id), title, description });
+    await save(batch([
+      posting("sde", "Software Development Engineer Internship", "Build TypeScript services."),
+      posting("go", "Platform Engineer", "Write Go services and Kubernetes operators."),
+      posting("google", "Support Specialist", "Help teams using Google Workspace."),
+    ]));
+    const titles = async (query: string) => (await store.querySaved({ query })).map((row) => row.title).sort();
+    expect(await titles("SDE intern jobs")).toEqual(["Software Development Engineer Internship"]);
+    expect(await titles("find full stack roles")).toEqual([]);
+    expect(await titles("golang")).toEqual(["Platform Engineer"]);
+    expect(await titles("go")).toEqual(["Platform Engineer"]);
+  });
   it("closes absent jobs only for a fully successful complete employer board", async () => {
     await save(batch([job("a"), job("b")]));
     const service = createJobsService({ store, feeds: [feed], keys: {}, now: () => later, fetchEmployer: async () => { throw new Error("network failure private-key"); } });

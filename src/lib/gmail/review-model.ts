@@ -1,4 +1,4 @@
-import { invokeStructured, type ChatModelFactory } from "../ai/runtime";
+import { AgentRuntimeError, invokeStructured, type ChatModelFactory } from "../ai/runtime";
 import { trackerModelError } from "../agents/tracker/model";
 import { reviewDecisionSchema } from "./review-contracts";
 import type { GmailReviewModel } from "./review";
@@ -13,10 +13,16 @@ Use ignore with not_recruitment only for unrelated/non-recruitment mail. For unc
 
 export function createGmailReviewModel(factory: ChatModelFactory): GmailReviewModel {
   return { async review(input) {
+    const request = () => invokeStructured(factory, { schema: reviewDecisionSchema, name: "gmail_review", maxOutputTokens: 1800,
+      messages: [{ role: "system", content: GMAIL_REVIEW_PROMPT }, { role: "user", content: JSON.stringify(gmailReviewContext(input.message,input.applications)) }],
+    });
     try {
-      return await invokeStructured(factory, { schema: reviewDecisionSchema, name: "gmail_review", maxOutputTokens: 1800,
-        messages: [{ role: "system", content: GMAIL_REVIEW_PROMPT }, { role: "user", content: JSON.stringify(gmailReviewContext(input.message,input.applications)) }],
-      });
+      // One fresh attempt after malformed structured output, as in the first-pass tracker.
+      try { return await request(); }
+      catch (error) {
+        if (!(error instanceof AgentRuntimeError) || !(["invalid_output", "incomplete"].includes(error.code) || error.providerFailure?.reason === "invalid_output")) throw error;
+        return await request();
+      }
     } catch (error) { trackerModelError(error); }
   } };
 }

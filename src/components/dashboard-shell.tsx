@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, BriefcaseBusiness, Building2, CircleHelp, GraduationCap, LayoutDashboard, Menu, Network, ScanSearch, Users, X } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, Building2, CircleHelp, GraduationCap, LayoutDashboard, Menu, Network, ScanSearch, Sparkles, Users, X } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { CommandBar, type CommandBarHandle } from "@/components/dashboard/command-bar";
+import { DailyBrief } from "@/components/dashboard/daily-brief";
+import "@/components/dashboard/dashboard-ai.css";
 import { CompanyView } from "@/components/dashboard/company-view";
 import { StudentView } from "@/components/dashboard/student-view";
 import { TpoView } from "@/components/dashboard/tpo-view";
@@ -74,6 +76,14 @@ export function DashboardShell({ snapshot, application }: { snapshot: DashboardS
     document.getElementById("placement-assistant")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
   };
 
+  // Phone tab bar: the first three sections plus the assistant, in thumb reach.
+  const focusAssistant = () => {
+    const target = document.getElementById("placement-assistant");
+    target?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
+    target?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
+  };
+  const tabLinks = workspace.nav.slice(0, 3).map((item) => <a key={item.id} href={(application ? "/dashboard/student" : "") + "#" + item.id} aria-current={(application ? item.id === "applications" : section === item.id) ? "location" : undefined} onClick={() => setSection(item.id)}><item.icon aria-hidden="true" /><span>{item.title.split(" ")[0]}</span></a>);
+
   const navigationLinks = workspace.nav.map((item) => <a key={item.id} href={(application ? "/dashboard/student" : "") + "#" + item.id} aria-current={(application ? item.id === "applications" : section === item.id) ? "location" : undefined} onClick={() => { setSection(item.id); setMenuOpen(false); }}><item.icon aria-hidden="true" />{item.title}</a>);
 
   return <div className="dashboard-app" data-workspace={snapshot.role}>
@@ -95,10 +105,12 @@ export function DashboardShell({ snapshot, application }: { snapshot: DashboardS
       <div className="workspace-nav"><nav aria-label="Workspace sections">{navigationLinks}</nav><button type="button" onClick={() => ask("What can I ask you to help with?")}><CircleHelp aria-hidden="true" />Workspace help</button></div>
       <main className="dashboard-content" id="main">
         <div id="placement-assistant"><CommandBar ref={assistant} role={snapshot.role} mode={snapshot.mode} actorName={snapshot.viewer.fullName} prompts={[...workspace.prompts]} onResult={() => { if (snapshot.mode === "live") { setCommandRevision((value) => value + 1); router.refresh(); } }} /></div>
+        {!application && <DailyBrief digest={snapshot.digest} mode={snapshot.mode} onAsk={ask} />}
         {application ? <ApplicationWorkspace key={application.id} application={application} onAsk={ask} refreshToken={commandRevision} /> : snapshot.role === "student" ? <StudentView snapshot={snapshot} onAsk={ask} /> : snapshot.role === "tpo" ? <TpoView snapshot={snapshot} onAsk={ask} /> : <CompanyView snapshot={snapshot} onAsk={ask} />}
         {snapshot.mode === "live" && snapshot.role === "student" && !application && <><GmailConnectionPanel applications={snapshot.applications}/><BrowserCapturePanel /></>}
         <footer className="workspace-footer"><Link href="/" aria-label="Placement home"><Brand /></Link><p>{snapshot.mode === "demo" ? "An example of what comes next. All people, companies and activity shown here are fictional." : "Your applications, tools and connections. One clearer view."}</p></footer>
       </main>
+      <nav className="mobile-tabbar" aria-label="Quick navigation">{tabLinks}<button type="button" onClick={focusAssistant}><Sparkles aria-hidden="true" /><span>Ask AI</span></button></nav>
     </div>
   </div>;
 }

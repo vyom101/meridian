@@ -5,6 +5,8 @@ import { CvGenerationError } from "./errors";
 import { validateGroundedResume, validateKeywords } from "./grounding";
 import { generationInputSchema, githubEvidenceSchema, githubToolSchema, githubUsernameSchema, profileToolSchema, staticProfileSchema, type AtsResume, type GenerationInput, type GithubEvidence, type StaticProfile } from "./schemas";
 import { createEvidenceResume } from "./recovery";
+import { logGroundingOutcome, type GroundingOutcome } from "./telemetry";
+import type { GroundingReason } from "./errors";
 
 export type ResumeStore = {
   readStudent(studentId: string): Promise<{ id: string; githubUsername: string | null; staticProfile: unknown; cachedRepositories?: unknown } | null>;
@@ -37,7 +39,7 @@ export function reusableRepositories(value: unknown, username: string): GithubEv
   return parsed.data;
 }
 
-export function createAtsResumeService({ store, github, model, keywordCache,onRecovery }: { store: ResumeStore; github: GithubFetcher; model: ResumeModel;onRecovery?:()=>void;
+export function createAtsResumeService({ store, github, model, keywordCache,onRecovery,onGrounding=logGroundingOutcome }: { store: ResumeStore; github: GithubFetcher; model: ResumeModel;onRecovery?:()=>void;onGrounding?:(outcome:GroundingOutcome)=>void;
   keywordCache?: { load(studentId: string, input: GenerationInput, extract: () => Promise<string[]>): Promise<string[]> } }) {
   return {
     async generate(studentId: string, value: unknown) {
@@ -118,22 +120,30 @@ export function createAtsResumeService({ store, github, model, keywordCache,onRe
           return { generated, repositories: repoEvidence, tools, repairUsed };
         })
         .addNode("ground_resume", async (state) => {
+          const reasons:GroundingReason[]=[];
+          const report=(outcome:GroundingOutcome["outcome"])=>{ try { onGrounding({outcome,reasons}); } catch { /* Telemetry never blocks a CV. */ } };
+          const note=(error:CvGenerationError)=>{ if(error.reason)reasons.push(error.reason); };
           const recover=()=>{
             const result=createEvidenceResume(state.input,state.keywords,state.profile,state.repositories);
             onRecovery?.();
+            report("source_only");
             return {result};
           };
           try {
-            return { result: validateGroundedResume(state.generated, state.input, state.keywords, state.profile, state.repositories) };
+            const result = validateGroundedResume(state.generated, state.input, state.keywords, state.profile, state.repositories);
+            report(state.repairUsed?"repaired":"accepted");
+            return { result };
           } catch (error) {
             if (!(error instanceof CvGenerationError) || error.code !== "UNSUPPORTED_RESUME" || !model.repair) throw error;
+            note(error);
             if(state.repairUsed)return recover();
             // One correction, using this invocation's memoized source tools.
             // The second candidate must pass exactly the same grounding checks.
             const corrected = await model.repair(state.input, state.keywords, state.tools);
-            try{return { result: validateGroundedResume(corrected, state.input, state.keywords, state.profile, state.repositories) };}
+            try{const result=validateGroundedResume(corrected, state.input, state.keywords, state.profile, state.repositories);report("repaired");return { result };}
             catch(rejected){
               if(!(rejected instanceof CvGenerationError)||rejected.code!=="UNSUPPORTED_RESUME")throw rejected;
+              note(rejected);
               return recover();
             }
           }
