@@ -21,6 +21,17 @@ type CombinedStore = ScoutStore & { queryJobs(search: JobSearch): Promise<Public
 /** The student's own saved preferences and skills, used to search for roles that fit them. */
 export type StudentContext = { preferences: CareerPreferences | null; skills: string[] };
 type Dependencies = { store: CombinedStore; model: CombinedScoutModel; discovery: ScoutDiscovery; jobs: { refresh(userId: string, search: JobSearch): Promise<JobsResponse> }; onProgress?: (message: string) => void; context?: StudentContext };
+/**
+ * The role words in a job query, without company or place filler. "startup jobs in
+ * Mumbai" or "hybrid roles" name no role, so they become null and the student's own
+ * target is used instead (a filler word would otherwise have to appear in every listing).
+ */
+export function roleQuery(value: string | null): string | null {
+  if (!value) return null;
+  const filler = /\b(?:startups?|companies|company|firms?|hybrid|remote|on-?site|wfh|work|from|home|office|people|employees|small|early[- ]stage|all|jobs?|roles?|openings?|positions?|vacanc(?:y|ies)|in|at|with|and|or|the|a|an|mumbai|bombay|bengaluru|bangalore|delhi|ncr|pune|hyderabad|chennai|kolkata|noida|gurugram|gurgaon|ahmedabad|india|\d+(?:\s*[-–—]\s*\d+)?)\b/gi;
+  const words = value.replace(filler, " ").replace(/[^\p{L}\p{N}+#. -]/gu, " ").replace(/\s+/g, " ").trim();
+  return words.length >= 2 ? words : null;
+}
 /** "All jobs at startups" names no role: search for what this student is aiming for. */
 export function targetJobQuery(plan: Pick<CombinedScoutIntent, "job_query" | "startup_only">, context?: StudentContext) {
   if (plan.job_query) return plan.job_query;
@@ -38,6 +49,7 @@ function bindIntent(value: unknown, query: string, actor: ScoutActor): CombinedS
   if (!parsed.success) throw new ScoutError("SCOUT_INVALID_INTENT", "Scout could not preserve the requested job, company and contact criteria.");
   const plan = parsed.data;
   plan.company_filters.company_name ??= plan.company_name;
+  plan.job_query = roleQuery(plan.job_query);
   const primary = query.split(new RegExp("\\b(?:or|alternatively)\\s+(?:(?:check|find|show|search|list)\\s+)?(?:which\\s+of\\s+)?(?:(?:my|our)\\s+(?:college\\s+)?)?(?:(?:senior|vp\\+)\\s+)?" + alumniNounPattern + "\\b", "i"))[0];
   const statedCity = (text: string) => text.match(/\bin\s+(Mumbai|Bengaluru|Bangalore|Delhi|Pune|Chennai|Hyderabad|Kolkata|Noida|Gurugram|Gurgaon|Ahmedabad)\b/i)?.[1];
   const companyCity = statedCity(primary);
@@ -161,7 +173,13 @@ export function createCombinedScoutService(dependencies: Dependencies) {
       try { return await store.queryLake(filters); } catch { throw new ScoutError("SCOUT_LAKE_READ_FAILED", "Scout could not reread the saved company and contact evidence."); }
     }
     async function readJobs(plan: CombinedScoutIntent) {
-      try { return await store.queryJobs(searchFor(plan)); } catch { throw new ScoutError("SCOUT_LAKE_READ_FAILED", "Scout could not reread saved job listings."); }
+      try {
+        const target = targetJobQuery(plan, dependencies.context);
+        const focused = target && !["jobs", "startup"].includes(target) ? await store.queryJobs({ ...searchFor(plan), query: target }) : [];
+        if (focused.length >= 5) return focused;
+        const wide = await store.queryJobs(searchFor(plan));
+        return [...new Map([...focused, ...wide].map((job) => [job.id, job])).values()];
+      } catch { throw new ScoutError("SCOUT_LAKE_READ_FAILED", "Scout could not reread saved job listings."); }
     }
     async function discover(filters: ScoutFilters, maxExternalCalls: number, retrievalQuery = query) {
       // Once this invocation's model is unavailable, further enrichment cannot

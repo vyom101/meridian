@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { promisingLeads, resolveLeadContacts } from "../src/lib/agents/scout/lead-contacts";
-import { targetJobQuery } from "../src/lib/agents/scout/combined";
+import { roleQuery, targetJobQuery } from "../src/lib/agents/scout/combined";
 import type { ScoutDiscoveryBatch, ScoutSource } from "../src/lib/agents/scout/schemas";
 
 // Test-only fixtures: fictional company and person, never shown in the app.
@@ -63,5 +63,11 @@ describe("role-less startup requests search for what the student wants", () => {
     expect(targetJobQuery(plan, { preferences: null, skills: ["Python", "React"] })).toBe("Python developer");
     expect(targetJobQuery(plan, undefined)).toBe("startup");
     expect(targetJobQuery({ job_query: "frontend intern", startup_only: true }, undefined)).toBe("frontend intern");
+  });
+});
+
+describe("job queries keep only the role", () => {
+  it.each([["startup jobs in Mumbai", null], ["jobs", null], ["hybrid roles at startups with 10-20 people", null], ["frontend intern", "frontend intern"], ["Python developer jobs in Mumbai", "Python developer"], [null, null]] as const)("%j becomes %j", (value, expected) => {
+    expect(roleQuery(value)).toBe(expected);
   });
 });
