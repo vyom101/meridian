@@ -1,7 +1,7 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import { JobsError, type JobsResponse, type JobSearch, type PublicJob } from "../../jobs/types";
-import { combinedScoutIntentSchema, type CombinedScoutIntent, type CombinedScoutJob, type CombinedScoutResult, type UncertainScoutResult } from "./combined-schemas";
+import { combinedScoutIntentSchema, type CombinedScoutIntent, type CombinedScoutJob, type CombinedScoutResult, type NamedHiringContact, type UncertainScoutResult } from "./combined-schemas";
 import { ScoutError } from "./errors";
 import { scoutQuerySchema, type ScoutCard, type ScoutFilters } from "./schemas";
 import { createScoutService, type ScoutActor, type ScoutDiscovery, type ScoutModel, type ScoutStore } from "./service";
@@ -10,12 +10,23 @@ import { headcountWithin, supportsHeadcountEvidence } from "./headcount";
 import { matchesCompanyName, matchesLocation } from "./filter-matching";
 import { alumniNounPattern } from "./alumni-language";
 import { canShowSourceLeads, isUnverifiedEvidence, mergeUnverifiedLeads, unverifiedSourceLeads, type UnverifiedScoutLead } from "./unverified";
+import { promisingLeads, resolveLeadContacts } from "./lead-contacts";
+import { assessJob } from "../../preferences/evaluate";
+import { hasPreferences, type CareerPreferences } from "../../preferences/schema";
 
 export type CombinedScoutModel = ScoutModel & {
   parseCombinedIntent(query: string, actor: Pick<ScoutActor, "role" | "collegeName">): Promise<unknown>;
 };
 type CombinedStore = ScoutStore & { queryJobs(search: JobSearch): Promise<PublicJob[]> };
-type Dependencies = { store: CombinedStore; model: CombinedScoutModel; discovery: ScoutDiscovery; jobs: { refresh(userId: string, search: JobSearch): Promise<JobsResponse> }; onProgress?: (message: string) => void };
+/** The student's own saved preferences and skills, used to search for roles that fit them. */
+export type StudentContext = { preferences: CareerPreferences | null; skills: string[] };
+type Dependencies = { store: CombinedStore; model: CombinedScoutModel; discovery: ScoutDiscovery; jobs: { refresh(userId: string, search: JobSearch): Promise<JobsResponse> }; onProgress?: (message: string) => void; context?: StudentContext };
+/** "All jobs at startups" names no role: search for what this student is aiming for. */
+export function targetJobQuery(plan: Pick<CombinedScoutIntent, "job_query" | "startup_only">, context?: StudentContext) {
+  if (plan.job_query) return plan.job_query;
+  const role = context?.preferences?.roles[0] ?? (context?.skills[0] ? `${context.skills[0]} developer` : null);
+  return role ?? (plan.startup_only ? "startup" : "jobs");
+}
 const plain = (value: string | null | undefined) => value?.trim().toLowerCase() ?? "";
 const same = (left: string | null | undefined, right: string | null | undefined) => plain(left) === plain(right);
 const words = (text: string | null | undefined, term: string) => new RegExp(`(?:^|[^a-z0-9])${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^a-z0-9])`, "i").test(text ?? "");
@@ -114,7 +125,8 @@ function classify(plan: CombinedScoutIntent, cards: ScoutCard[], jobs: PublicJob
     const assessment = companyAssessment(card, plan);
     if (assessment.unknown.length) uncertain.push({ company: card, reasons: assessment.unknown });
   }
-  return { jobs: exactJobs, contacts: dedupe(contacts), uncertain: uncertain.slice(0, 20) };
+  const hasContact = (entry: UncertainScoutResult) => !!(entry.company?.contact_id && entry.company.action);
+  return { jobs: exactJobs, contacts: dedupe(contacts), uncertain: [...uncertain.filter(hasContact), ...uncertain.filter((entry) => !hasContact(entry))].slice(0, 20) };
 }
 
 export function createCombinedScoutService(dependencies: Dependencies) {
@@ -126,9 +138,14 @@ export function createCombinedScoutService(dependencies: Dependencies) {
     let searches = 0, limited = false, publicUnavailable = false, modelUnavailable = false, jobDiscoveryAttempted = false;
     const reasons: string[] = [];
     let unverified: UnverifiedScoutLead[] = [];
+    const leadDomains: string[] = [];
+    let namedContacts: NamedHiringContact[] = [];
+    const preferences = hasPreferences(dependencies.context?.preferences) ? dependencies.context!.preferences : null;
+    // Only dealbreakers here: the request itself decides city and work style.
+    const dealbreaker = (job: PublicJob) => !!preferences && assessJob({ ...job, description: job.description ?? "" }, { ...preferences, locations: [], workPolicies: [] }).setAside.length > 0;
     const publicPages: Parameters<typeof unverifiedSourceLeads>[0] = [];
     const scout = createScoutService({ store, model, onProgress: dependencies.onProgress, discovery: { async search(text) {
-      if (publicUnavailable || searches >= 7) { limited = true; return []; }
+      if (publicUnavailable || searches >= 10) { limited = true; return []; }
       searches++;
       try { const pages = await dependencies.discovery.search(text); publicPages.push(...pages); return pages; }
       catch (error) { publicUnavailable = true; throw error; }
@@ -180,7 +197,7 @@ export function createCombinedScoutService(dependencies: Dependencies) {
         jobDiscoveryAttempted = true;
         try {
           // "All jobs at startups" names no role: search for startup listings rather than the word "jobs".
-          const found = await dependencies.jobs.refresh(userId, { ...searchFor(plan), query: plan.job_query ?? (plan.startup_only ? "startup" : "jobs") });
+          const found = await dependencies.jobs.refresh(userId, { ...searchFor(plan), query: targetJobQuery(plan, dependencies.context) });
           reasons.push(...found.errors); // Results are deliberately ignored: final database reads are authoritative.
         } catch (error) {
           if (error instanceof JobsError && error.code !== "JOB_SAVE_FAILED") { reasons.push(error.message); limited = true; }
@@ -194,7 +211,7 @@ export function createCombinedScoutService(dependencies: Dependencies) {
         // eligibility, and the independent alumni question stays out of retrieval.
         const retrievalQuery = [plan.company_name, plan.company_filters.company_location, plan.company_filters.work_policy,
           plan.company_filters.industry, plan.startup_only ? "startup" : "company", "careers official website"].filter(Boolean).join(" ");
-        await discover(plan.company_filters, plan.alumni_filters ? 2 : 4, retrievalQuery);
+        await discover(plan.company_filters, plan.alumni_filters ? 2 : 3, retrievalQuery);
         return {};
       })
       .addNode("enrich_job_employers", async ({ plan }) => {
@@ -203,14 +220,36 @@ export function createCombinedScoutService(dependencies: Dependencies) {
         if (!plan.contact_required && !plan.company_filters.headcount_range && !plan.startup_only) return {};
         const city = plan.company_filters.company_location;
         const known = await readLake({ ...plan.company_filters, headcount_range: null, work_policy: null, industry: null });
-        const employers = [...new Map((await readJobs(plan)).filter((job) => job.isOpen && (!city || !job.location || words(job.location, city)))
+        const fitting = (await readJobs(plan)).filter((job) => job.isOpen && (!city || !job.location || words(job.location, city)) && !dealbreaker(job));
+        const employers = [...new Map([...fitting.filter((job) => (job.match?.matchedSkills.length ?? 0) > 0), ...fitting]
           .map((job) => [plain(job.companyName), job.companyName])).values()]
           .filter((name) => !known.some((card) => matchesCompanyName(card.company_name, name) && card.contact_id && card.action))
-          .slice(0, 3);
+          .slice(0, 2);
         for (const name of employers) {
           dependencies.onProgress?.(`Looking up ${name}: size, startup status and who to contact.`);
           await discover({ ...plan.company_filters, company_name: name, headcount_range: null, work_policy: null, industry: null }, 1,
             [`"${name}"`, city, plan.startup_only ? "startup" : null, "employees founder HR recruiter"].filter(Boolean).join(" "));
+        }
+        return {};
+      })
+      .addNode("resolve_named_contacts", async ({ plan }) => {
+        if (!plan.contact_required || modelUnavailable || !model.extractLeadPeople || !model.extractCompanyDetails) return {};
+        const leads = promisingLeads(publicPages, plan.company_filters.company_location, 2);
+        if (!leads.length) return {};
+        try {
+          const resolved = await resolveLeadContacts({ leads, model: { extractLeadPeople: model.extractLeadPeople.bind(model), extractCompanyDetails: model.extractCompanyDetails.bind(model) },
+            search: async (text, options) => {
+              if (publicUnavailable || searches >= 10) { limited = true; return []; }
+              searches++;
+              return dependencies.discovery.search(text, options);
+            },
+            save: (batch) => store.upsertDiscoveries(userId, query, batch), onProgress: dependencies.onProgress });
+          leadDomains.push(...resolved.domains);
+          namedContacts = resolved.namedOnly;
+        } catch (error) {
+          if (!(error instanceof ScoutError)) throw error;
+          if (error.code === "SCOUT_MODEL_UNAVAILABLE") modelUnavailable = true;
+          limited = true;
         }
         return {};
       })
@@ -220,7 +259,15 @@ export function createCombinedScoutService(dependencies: Dependencies) {
         // Related saved companies explain unknown criteria; they can never be exact matches without rechecking the original filters.
         const candidates = await readLake({ ...plan.company_filters, headcount_range: null, work_policy: null, industry: null });
         const alumni = plan.alumni_filters ? await readLake(plan.alumni_filters) : [];
-        return { cards: dedupe([...exact, ...candidates]), alumni, jobs: await readJobs(plan) };
+        let leads: ScoutCard[] = [];
+        if (leadDomains.length) { try { leads = await store.queryLake({ ...plan.company_filters, company_location: null, headcount_range: null, work_policy: null, industry: null }, { companyDomains: leadDomains }); } catch { throw new ScoutError("SCOUT_LAKE_READ_FAILED", "Scout could not reread the saved company and contact evidence."); } }
+        const jobs = await readJobs(plan);
+        // The student's dealbreakers apply here too ("no sales roles").
+        const kept = jobs.filter((job) => !dealbreaker(job));
+        if (kept.length < jobs.length) reasons.push(`${jobs.length - kept.length} roles set aside by your dealbreakers.`);
+        // Roles with saved evidence for the student's skills come first.
+        const ordered = [...kept.filter((job) => (job.match?.matchedSkills.length ?? 0) > 0), ...kept.filter((job) => !(job.match?.matchedSkills.length))];
+        return { cards: dedupe([...leads, ...exact, ...candidates]), alumni, jobs: ordered };
       })
       .addNode("respond_saved_evidence", ({ plan, cards, jobs, alumni }) => {
         const matched = classify(plan, cards, jobs);
@@ -231,13 +278,15 @@ export function createCombinedScoutService(dependencies: Dependencies) {
         if (plan.alumni_filters && !verifiedAlumni.length) reasons.push("No saved alumni contact proves the requested college, location and seniority.");
         if (matched.uncertain.length) reasons.push(...matched.uncertain.flatMap((entry) => entry.reasons));
         if (limited) reasons.push("Discovery used a bounded provider budget. These results do not represent every job or contact on the web.");
-        const hasResults = !!(matched.jobs.length || matched.contacts.length || verifiedAlumni.length || matched.uncertain.length || unverified.length);
+        // A page already shown as a named contact need not also appear as a raw web lead.
+        unverified = unverified.filter((lead) => !namedContacts.some((named) => named.source_url === lead.source_url));
+        const hasResults = !!(matched.jobs.length || matched.contacts.length || verifiedAlumni.length || matched.uncertain.length || unverified.length || namedContacts.length);
         const incomplete = !!(limited || reasons.length || matched.uncertain.length || unverified.length);
-        return { result: { ...matched, alumni: dedupe(verifiedAlumni), ...(unverified.length ? { unverified_leads: unverified } : {}), reasons: [...new Set(reasons)].slice(0, 24), used_external_search: searches > 0 || jobDiscoveryAttempted, discovery_limited: limited || !!unverified.length, status: hasResults ? incomplete ? "partial" : "complete" : "empty" } satisfies CombinedScoutResult };
+        return { result: { ...matched, alumni: dedupe(verifiedAlumni), ...(unverified.length ? { unverified_leads: unverified } : {}), ...(namedContacts.length ? { named_contacts: namedContacts } : {}), reasons: [...new Set(reasons)].slice(0, 24), used_external_search: searches > 0 || jobDiscoveryAttempted, discovery_limited: limited || !!unverified.length, status: hasResults ? incomplete ? "partial" : "complete" : "empty" } satisfies CombinedScoutResult };
       })
       .addEdge(START, "validate_actor").addEdge("validate_actor", "parse_combined_criteria").addEdge("parse_combined_criteria", "query_lake_first")
-      .addEdge("query_lake_first", "discover_jobs").addEdge("discover_jobs", "discover_companies_contacts").addEdge("discover_companies_contacts", "enrich_job_employers").addEdge("enrich_job_employers", "discover_alumni_alternative")
+      .addEdge("query_lake_first", "discover_jobs").addEdge("discover_jobs", "discover_companies_contacts").addEdge("discover_companies_contacts", "enrich_job_employers").addEdge("enrich_job_employers", "resolve_named_contacts").addEdge("resolve_named_contacts", "discover_alumni_alternative")
       .addEdge("discover_alumni_alternative", "final_saved_reads").addEdge("final_saved_reads", "respond_saved_evidence").addEdge("respond_saved_evidence", END).compile();
-    return (await graph.invoke({}, { recursionLimit: 14 })).result;
+    return (await graph.invoke({}, { recursionLimit: 16 })).result;
   } };
 }

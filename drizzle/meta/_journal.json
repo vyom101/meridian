@@ -85,6 +85,13 @@
       "when": 1795029130726,
       "tag": "0011_career_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795093977995,
+      "tag": "0012_company_enrichment",
+      "breakpoints": true
     }
   ]
 }

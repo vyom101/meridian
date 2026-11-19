@@ -280,11 +280,17 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
         // 5. Broaden once: a city can be too narrow for student roles.
         let broadened = false;
         if (suitable().length < 5 && plan.location) { broadened = true; await run(plan.queries[0], null); rows = evaluate(); }
-        const kept = suitable().sort((a, b) => b.relevance - a.relevance);
+        // Spread results across employers: at most two per company before any company gets a third.
+        const ranked = suitable().sort((a, b) => b.relevance - a.relevance);
+        const perCompany = new Map<string, number>();
+        const kept = ranked.map((row) => { const key = row.job.companyName.trim().toLowerCase(); const seen = perCompany.get(key) ?? 0; perCompany.set(key, seen + 1); return { row, round: Math.floor(seen / 2) }; })
+          .sort((a, b) => a.round - b.round).map(({ row }) => row);
+        // Only roles with saved evidence for at least one required skill count as suiting the student.
+        const withEvidence = kept.filter((row) => (row.job.match?.matchedSkills.length ?? 0) > 0).length;
         const setAside = rows.filter((row) => row.assessment.setAside.length).length;
         const otherPolicy = rows.filter((row) => row.policy === "mismatch" && !row.assessment.setAside.length).length;
         const notes = [
-          `Searched ${searched.join(", ")}: ${plural(found.size, "listing")} found, ${kept.length} suit${kept.length === 1 ? "s" : ""} you.`,
+          `Searched ${searched.join(", ")}: ${plural(found.size, "listing")} found, ${kept.length} match${kept.length === 1 ? "es" : ""} your request${kept.length ? `, ${withEvidence} with saved evidence for your skills` : ""}.`,
           broadened ? `Few matched in ${plan.location}, so I also searched without a city.` : "",
           setAside ? `${plural(setAside, "role")} set aside by your dealbreakers.` : "",
           otherPolicy && plan.work_policy ? `${plural(otherPolicy, "role")} hidden because ${otherPolicy === 1 ? "it states" : "they state"} a work style other than ${workPolicyWords[plan.work_policy]}.` : "",

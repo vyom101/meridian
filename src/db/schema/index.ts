@@ -13,3 +13,4 @@ export * from "./embeddings";
 export * from "./cv-drafts";
 export type * from "./profile-types";
 export * from "./career-preferences";
+export * from "./company-enrichment";

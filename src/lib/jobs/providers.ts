@@ -54,7 +54,7 @@ export function normalizeAshby(value: unknown, feed: JobFeed): DiscoveredJob[] {
   ensureUnpaginated(payload);
   return payload.jobs.flatMap((value) => {
     if (value.isListed === false) return [];
-    const row = z.object({ id: externalId.optional(), title, location: optionalLocation, isListed: z.literal(true), descriptionPlain: text.optional(), descriptionHtml: text.optional(), workplaceType: z.enum(["Remote", "Hybrid", "OnSite"]).nullish(), isRemote: z.boolean().optional(), jobUrl: z.string(), applyUrl: z.string() }).parse(value);
+    const row = z.object({ id: externalId.optional(), title, location: optionalLocation, isListed: z.literal(true), descriptionPlain: text.optional(), descriptionHtml: text.optional(), workplaceType: z.enum(["Remote", "Hybrid", "OnSite"]).nullish(), isRemote: z.boolean().nullish(), jobUrl: z.string(), applyUrl: z.string() }).parse(value);
     const sourceUrl = employerLink(row.jobUrl, feed), applyUrl = employerLink(row.applyUrl, feed);
     const parts = new URL(sourceUrl).pathname.split("/").filter(Boolean);
     const id = row.id ?? parts.at(-1);

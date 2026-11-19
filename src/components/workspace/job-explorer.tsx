@@ -43,7 +43,9 @@ export function JobExplorer({ initialJobs, savedJobIds, onAsk, preferences, sugg
   const [searchedJobs, setJobs] = useState<SearchJob[] | null>(null);
   const allJobs: SearchJob[] = searchedJobs ?? initialJobs.filter((job) => job.match?.level !== "experienced" && job.match?.eligibility !== "does_not_meet");
   // Listings that could not be re-verified as open are not shown as openings.
-  const verified = allJobs.filter((job) => !job.needsRecheck && job.isOpen !== false);
+  const sameRole = (job: SearchJob) => `${job.companyName.trim().toLowerCase()}|${job.title.trim().toLowerCase()}`;
+  const verified = allJobs.filter((job) => !job.needsRecheck && job.isOpen !== false)
+    .filter((job, index, list) => list.findIndex((other) => sameRole(other) === sameRole(job)) === index);
   const hiddenStale = allJobs.length - verified.length;
   // Dealbreakers set a role aside with its reason; nothing is dropped silently.
   const prefs = hasPreferences(preferences) ? preferences : null;
@@ -52,7 +54,7 @@ export function JobExplorer({ initialJobs, savedJobIds, onAsk, preferences, sugg
   // Roles that meet the student's preferences come first; the server's relevance order holds within each group.
   const labelRank = { strong_fit: 0, fit: 1, stretch: 2 } as const;
   const kept = assessed.filter((row) => !row.assessment.setAside.length)
-    .map((row, index) => ({ row, index })).sort((a, b) => (prefs ? labelRank[a.row.assessment.label] - labelRank[b.row.assessment.label] : 0) || a.index - b.index).map(({ row }) => row);
+    .map((row, index) => ({ row, index })).sort((a, b) => labelRank[a.row.assessment.label] - labelRank[b.row.assessment.label] || a.index - b.index).map(({ row }) => row);
   const jobs = kept.map((row) => row.job);
   const assessmentOf = new Map(kept.map((row) => [row.job.id, row.assessment]));
   const [shown, setShown] = useState(PAGE_SIZE);
@@ -104,7 +106,7 @@ export function JobExplorer({ initialJobs, savedJobIds, onAsk, preferences, sugg
           headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: providerQuery, location: next.location }) });
         const data = await response.json();
         if (!current()) return;
-        setNotes(Array.isArray(data.errors) ? data.errors.filter((note: unknown): note is string => typeof note === "string") : []);
+        if (!background) setNotes(Array.isArray(data.errors) ? data.errors.filter((note: unknown): note is string => typeof note === "string") : []);
         if (!response.ok || !Array.isArray(data.jobs)) throw new Error(responseError(data, "Job discovery could not finish. Please retry."));
         setLastAttempt({ filters: next, refresh: false });
         setPending("matches");

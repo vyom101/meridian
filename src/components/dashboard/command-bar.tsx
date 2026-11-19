@@ -57,12 +57,12 @@ const subscribeSpeechSupport = () => () => undefined;
 const hasBrowserSpeech = () => Boolean(browserRecognition());
 const noServerSpeech = () => false;
 
-function ResumePreview({ resume, actorName, mode, onDownload, reused = false }: { resume: TailoredCv; actorName: string; mode: DashboardMode; onDownload(): void; reused?: boolean }) {
+function ResumePreview({ resume, actorName, mode, onDownload, reused = false, downloading = false }: { resume: TailoredCv; actorName: string; mode: DashboardMode; onDownload(): void; reused?: boolean; downloading?: boolean }) {
   return (
     <details className="assistant-resume" open={reused || undefined}>
       <summary><span className="assistant-resume-toggle"><FileText size={16} aria-hidden="true" /> View tailored CV</span></summary>
       <div className="assistant-resume-content">
-        <div className="assistant-resume-heading"><div><h4>{actorName}</h4><p>{resume.target_role}</p></div><button type="button" className="assistant-download" onClick={onDownload}><Download size={15} aria-hidden="true" /> Download text CV</button></div>
+        <div className="assistant-resume-heading"><div><h4>{actorName}</h4><p>{resume.target_role}</p></div><button type="button" className="assistant-download" onClick={onDownload} disabled={downloading || mode === "demo"} title={mode === "demo" ? "PDF download needs a signed-in student account" : undefined}><Download size={15} aria-hidden="true" /> {downloading ? "Preparing PDF…" : "Download PDF"}</button></div>
         {mode === "demo" && <p className="assistant-resume-note">Sample CV from fictional profile evidence.</p>}
         <div className="assistant-resume-section"><h5>Summary</h5><p>{resume.summary}</p></div>
         <div className="assistant-resume-section"><h5>Skills</h5>{Object.entries(resume.skills_categorized).filter(([, values]) => values.length > 0).map(([category, values]) => <p key={category}><strong>{category.replaceAll("_", " ")}: </strong>{values.join(", ")}</p>)}</div>
@@ -205,20 +205,25 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
   function inputKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); submitDraft(); }
   }
-  function downloadResume() {
-    if (!result?.resume) return;
+  // The PDF uses the same layout and fonts as the resume editor; name and links come from the signed-in account.
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  async function downloadResume() {
+    if (!result?.resume || result.mode !== "live" || downloadingPdf) return;
+    setDownloadingPdf(true);
     try {
-      const content = (result.mode === "demo" ? "SAMPLE RESUME — FICTIONAL PROFILE\n\n" : "") + formatResumeText(result.resume, actorName);
-      const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
+      const response = await fetch("/api/workspace/cv-pdf", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ resume: result.resume }) });
+      if (!response.ok) throw new Error((await response.json().catch(() => null))?.error?.message ?? "The PDF could not be created. Try again.");
+      const url = URL.createObjectURL(await response.blob());
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `${result.mode === "demo" ? "sample-" : ""}${actorName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "placement"}-cv.txt`;
+      anchor.download = `${actorName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "placement"}-cv.pdf`;
       document.body.append(anchor);
       anchor.click();
       anchor.remove();
       const timer = setTimeout(() => { URL.revokeObjectURL(url); downloads.current.delete(url); }, 1000);
       downloads.current.set(url, timer);
-    } catch { setRequestError("The CV download could not start. Open the CV below to copy its text, or try downloading again."); }
+    } catch (failure) { setRequestError(failure instanceof Error ? failure.message : "The PDF could not be created. Try again."); }
+    finally { setDownloadingPdf(false); }
   }
 
   const helpId = `${id}-help`;
@@ -279,7 +284,7 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
             {href && <a className="assistant-link" href={href} target={href.startsWith("mailto:") ? undefined : "_blank"} rel="noopener noreferrer">{href.startsWith("mailto:") ? "Email contact" : result.kind === "contacts" || item.recordKind === "contact" || item.recordKind === "alumni" ? "View profile" : "Open link"}<ArrowUpRight size={14} aria-hidden="true" /></a>}
           </li>;
         })}</ul>}
-        {result.resume && <ResumePreview resume={result.resume} actorName={actorName} mode={result.mode} onDownload={downloadResume} reused={result.cvDraft?.reused} />}
+        {result.resume && <ResumePreview resume={result.resume} actorName={actorName} mode={result.mode} onDownload={() => { void downloadResume(); }} reused={result.cvDraft?.reused} downloading={downloadingPdf} />}
       </section>}
       {resumeSessions.length > 0 && <div className="assistant-resume-sessions">{resumeSessions.map((session) => <details open key={session.key} className="assistant-resume-session"><summary><FileText aria-hidden="true" />Resume draft · {session.answer.resume.target_role}</summary><p className="form-help">This editor stays open while you ask other questions. Save a version before leaving this page.</p><CvDraftActions draft={session.answer.cvDraft} pending={pending} onGenerate={() => { void submit("Tailor my CV for " + session.answer.resume.target_role, session.jobId, true); }} /><ResumeLauncher jobId={session.jobId} resume={session.answer.resume} onSaved={() => onResult?.(session.answer)} /></details>)}</div>}
     </section>

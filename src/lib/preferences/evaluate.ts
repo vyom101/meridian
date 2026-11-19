@@ -64,7 +64,7 @@ export function assessJob(job: PreferenceJob, preferences: CareerPreferences | n
   }
   const matched = match?.matchedSkills.length ?? 0, missing = match?.missingSkills.length ?? 0;
   const label: FitLabel = !match || matched === 0 || missing > matched || match.eligibility === "needs_review" && match.checks.some((check) => check.mandatory && check.status === "unknown")
-    ? "stretch" : match.fitScore >= 70 && missing <= 1 && fits.length >= (prefs && (prefs.workPolicies.length || prefs.locations.length) ? 1 : 0) ? "strong_fit" : "fit";
+    ? "stretch" : match.fitScore >= 70 && matched >= 2 && missing <= 1 && fits.length >= (prefs && (prefs.workPolicies.length || prefs.locations.length) ? 1 : 0) ? "strong_fit" : "fit";
   return { setAside, fits, openQuestions: openQuestions.slice(0, 4), label };
 }
 

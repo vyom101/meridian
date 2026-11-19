@@ -27,6 +27,8 @@ export type ScoutModel = {
   extractAlumniCandidates?(query: string, sources: ScoutSource[]): Promise<unknown>;
   extractCompanyCandidates?(query: string, sources: ScoutSource[]): Promise<unknown>;
   extractCompanyDetails?(query: string, sources: ScoutSource[]): Promise<unknown>;
+  /** Named hiring people on a public job page (see lead-contacts.ts). */
+  extractLeadPeople?(source: ScoutSource): Promise<unknown>;
 };
 export type ScoutDiscovery = { supportsPagination?: boolean; search(query: string, options?: { limit: 5 | 10; page?: 1 | 2 }): Promise<ScoutSource[]> };
 

@@ -14,10 +14,13 @@ export const combinedScoutIntentSchema = z.strictObject({
 export type CombinedScoutIntent = z.infer<typeof combinedScoutIntentSchema>;
 export type CombinedScoutJob = { job: PublicJob; company: ScoutCard; contacts: ScoutCard[] };
 export type UncertainScoutResult = { job?: PublicJob; company?: ScoutCard; reasons: string[] };
+export type NamedHiringContact = { full_name: string; job_title: string; company_name: string; source_url: string; source_title: string; quote: string };
 export type CombinedScoutResult = {
   jobs: CombinedScoutJob[]; contacts: ScoutCard[]; alumni: ScoutCard[];
   uncertain: UncertainScoutResult[]; reasons: string[];
   unverified_leads?: UnverifiedScoutLead[];
+  /** People a job page names as its hiring contact, quoted from that page, with no email or LinkedIn found. */
+  named_contacts?: NamedHiringContact[];
   used_external_search: boolean; discovery_limited: boolean; status: "complete" | "partial" | "empty";
 };
 

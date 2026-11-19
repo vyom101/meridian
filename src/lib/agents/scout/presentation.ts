@@ -48,6 +48,12 @@ export function formatCombinedScoutResult(found: CombinedScoutResult): Dashboard
       sources: [{ url: job.sourceUrl, title: job.source }, ...scoutResultSources(company)].slice(0, 6),
     })),
     ...[...new Map([...found.contacts, ...found.jobs.flatMap((entry) => entry.contacts)].map((card) => [card.contact_id, card])).values()].map((card) => scoutContactItem(card)),
+    // Named on the job page itself: real, quoted, but no email or LinkedIn found, so the page is the way in.
+    ...(found.named_contacts ?? []).map((person, index): DashboardCommandItem => ({
+      id: `named:${index}:${person.source_url}`, title: person.full_name, subtitle: `${person.job_title} · ${person.company_name}`,
+      detail: `Named on the job page: “${person.quote}”. No published email or LinkedIn profile was found, so reach them through the job page.`,
+      badge: "Hiring contact on the job page", recordKind: "contact", matchStatus: "needs_review", href: person.source_url, sources: [{ url: person.source_url, title: person.source_title }],
+    })),
     ...found.alumni.map((card) => scoutContactItem(card, true)),
     ...found.uncertain.map(({ job, company, reasons }, index): DashboardCommandItem => ({
       id: job?.id ?? `review:${company?.company_id ?? index}:${company?.contact_id ?? ""}`, title: job?.title ?? company?.company_name ?? "Saved related record",
@@ -60,7 +66,7 @@ export function formatCombinedScoutResult(found: CombinedScoutResult): Dashboard
   ];
   return {
     kind: "discovery", title: "Jobs, contacts and alumni", mode: "live",
-    message: `${found.jobs.length} exact job matches, ${found.contacts.length} sourced company contacts and ${found.alumni.length} alumni matches. ${found.uncertain.length ? `${found.uncertain.length} related records need review and are shown separately. ` : ""}${found.unverified_leads?.length ? `${found.unverified_leads.length} unverified web leads are also shown with source links. ` : ""}${found.reasons.join(" ")}${found.reasons.length ? " " : ""}Verified matches come from saved records; unverified web leads need your review. Discovery is bounded and cannot establish every opening on the web.`,
+    message: `${found.jobs.length} exact job matches, ${found.contacts.length} sourced company contacts and ${found.alumni.length} alumni matches. ${found.uncertain.length ? `${found.uncertain.length} related records need review and are shown separately. ` : ""}${found.named_contacts?.length ? `${found.named_contacts.length} hiring ${found.named_contacts.length === 1 ? "contact is" : "contacts are"} named on job pages (no email or LinkedIn published). ` : ""}${found.unverified_leads?.length ? `${found.unverified_leads.length} unverified web leads are also shown with source links. ` : ""}${found.reasons.join(" ")}${found.reasons.length ? " " : ""}Verified matches come from saved records; unverified web leads need your review. Discovery is bounded and cannot establish every opening on the web.`,
     items: items.slice(0, 60),
   };
 }

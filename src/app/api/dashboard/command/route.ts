@@ -12,7 +12,8 @@ import { saveOwnPreferences } from "../../../../lib/preferences/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration=120;
+// Combined job + contact discovery runs several bounded web lookups.
+export const maxDuration=300;
 
 export const POST = createDashboardCommandHandler(createDashboardCommandService({
   load: loadDashboard,
