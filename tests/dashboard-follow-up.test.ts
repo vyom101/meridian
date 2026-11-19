@@ -6,10 +6,10 @@ import { readDashboardCommandStream } from "../src/lib/dashboard/command-stream"
 const blank = { jobQuery: null, stage: null, outreachStage: null, channel: null, location: null, workPolicy: null, terms: [], companyName: null, headcountRange: null, alumniOnly: false, myCollegeOnly: false, seniority: null, minCgpa: null, verifiedCodeOnly: false };
 
 describe("follow-up detection", () => {
-  it.each(["only the hybrid ones", "what about Pune instead", "and in Bengaluru", "show only those at Acme", "now sort them by stage"])("treats %s as a follow-up", (text) => {
+  it.each(["only the hybrid ones", "what about Pune instead", "and in Bengaluru", "show only those at Acme", "now sort them by stage", "Pune?", "remote ones too", "in Pune", "more like the first one", "tailor my CV for that role"])("treats %s as a follow-up", (text) => {
     expect(isFollowUpRequest(text)).toBe(true);
   });
-  it.each(["Show my application stages", "Find startups in Mumbai with 10-20 people", "Tailor my CV for Backend Engineer"])("treats %s as a new topic", (text) => {
+  it.each(["Show my application stages", "Find startups in Mumbai with 10-20 people", "Tailor my CV for Backend Engineer", "What are my applications?", "Interview stages for my applications"])("treats %s as a new topic", (text) => {
     expect(isFollowUpRequest(text)).toBe(false);
   });
 });

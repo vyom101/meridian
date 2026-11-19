@@ -71,3 +71,18 @@
 }
 
 .opportunity-more { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: center; margin-top: 18px; color: var(--quiet); font-size: 12px; }
+
+/* Chat thread: your messages on the right, answers below them; earlier answers fold their results away. */
+.assistant-thread { list-style: none; margin: 4px 0 18px; padding: 0; display: grid; gap: 18px; }
+.assistant-turn { display: grid; gap: 10px; scroll-margin: 16px; }
+.assistant-user-message { justify-self: end; max-width: min(80%, 60ch); padding: 9px 13px; border-radius: 12px 12px 3px 12px; background: var(--lime); color: var(--ink); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+.assistant-turn .assistant-result { margin-top: 0; }
+.assistant-result-earlier { padding: 16px 18px; }
+.assistant-result-earlier .assistant-heading h3 { font-size: 15px; }
+.assistant-result-earlier .assistant-message { margin-top: 8px !important; line-height: 1.7; }
+.assistant-earlier-detail { margin-top: 10px; }
+.assistant-earlier-detail > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font-size: 12px; font-weight: 700; color: #42561c; }
+@media (max-width: 640px) {
+  .assistant-user-message { max-width: 88%; }
+  .assistant-result-earlier { padding: 14px; }
+}

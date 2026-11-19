@@ -109,4 +109,40 @@ describe("selected-role CV command context", () => {
       expect(targets).toEqual([1, 2].map(() => ({ target_role: title, job_description: job.description })));
     } finally { vi.unstubAllGlobals(); }
   });
+
+  it("keeps the conversation as a chat thread and sends earlier requests with a reply", async () => {
+    const handler = createDashboardCommandHandler(createDashboardCommandService({ load: async () => demoSnapshot("student") }));
+    const requests: Array<{ text: string; history?: string[] }> = [];
+    vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
+      requests.push(JSON.parse(String(init.body)));
+      return handler(new Request("https://placement.example/api/dashboard/command", { ...init, headers: { ...init.headers, origin: "https://placement.example" } }));
+    });
+    try {
+      const onResult = vi.fn();
+      const props: CommandBarProps = { role: "student", mode: "demo", actorName: "Test student", prompts: ["Show my application stages"], onResult };
+      const ref = { current: null as CommandBarHandle | null };
+      commandTree(props, ref);
+      ref.current!.submit("Show roles in Mumbai");
+      await vi.waitFor(() => expect(onResult).toHaveBeenCalledTimes(1));
+      commandTree(props, ref);
+      ref.current!.submit("only hybrid");
+      await vi.waitFor(() => expect(onResult).toHaveBeenCalledTimes(2));
+      expect(requests[1]).toMatchObject({ text: "only hybrid", history: ["Show roles in Mumbai"] });
+      const tree = commandTree(props, ref);
+      const turns: Element[] = [];
+      (function collect(node: unknown) {
+        if (Array.isArray(node)) { node.forEach(collect); return; }
+        if (!node || typeof node !== "object" || !("props" in node)) return;
+        const element = node as Element;
+        if (element.props.className === "assistant-turn") turns.push(element);
+        collect(element.props.children);
+      })(tree);
+      expect(turns).toHaveLength(2);
+      expect(JSON.stringify(turns.map((turn) => find(turn, "p")?.props.children))).toContain("only hybrid");
+      // Suggestions give way to the conversation once it has started.
+      expect(find(tree, "button", "Show my application stages")).toBeUndefined();
+      (find(tree, "button", "New chat")!.props.onClick as () => void)();
+      expect(find(commandTree(props, ref), "li")).toBeUndefined();
+    } finally { vi.unstubAllGlobals(); }
+  });
 });

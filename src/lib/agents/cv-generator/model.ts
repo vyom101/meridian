@@ -59,7 +59,7 @@ async function generateWithEvidence(factory: ChatModelFactory, input: Generation
   // shared conversation memory can carry evidence between students.
   const State = Annotation.Root({
     messages: Annotation<AgentMessages>(),
-    githubUsername: Annotation<string>(),
+    githubUsername: Annotation<string | null>(),
     profile: Annotation<StaticProfile>(),
     repositories: Annotation<GithubEvidence[]>(),
     resume: Annotation<unknown>(),
@@ -76,13 +76,15 @@ async function generateWithEvidence(factory: ChatModelFactory, input: Generation
       return { messages: [...state.messages, ...result.messages, ...limits], githubUsername: result.value.github_username, profile: result.value.static_profile_json };
     })
     .addNode("fetch_github", async (state) => {
+      const noGithub: AgentMessages = [{ role: "developer", content: "This student has no GitHub repositories available. Return selected_github_projects as an empty list and build the CV only from the saved profile: education, experience, certificates and skills. Do not mention GitHub." }];
+      if (!state.githubUsername) return { messages: [...state.messages, ...noGithub], repositories: await handlers.fetch_github_repos({}) };
       const result = await executeBoundTool({
         name: "fetch_github_repos",
         description: "Fetch and cache public owned GitHub repositories, README, languages, commits, and dependency evidence for the bound student.",
         schema: githubToolSchema, boundArguments: { github_username: state.githubUsername },
         execute: async (args) => resumeEvidencePacket(await handlers.fetch_github_repos(args), keywords),
       });
-      return { messages: [...state.messages, ...result.messages], repositories: result.value };
+      return { messages: [...state.messages, ...result.messages, ...(result.value.length ? [] : noGithub)], repositories: result.value };
     })
     .addNode("generate_resume", async (state) => {
       const technologies = [...new Set([...state.profile.skills, ...state.repositories.flatMap((repo) => [...repo.languages, ...repo.dependency_frameworks])])];

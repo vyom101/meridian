@@ -75,6 +75,44 @@ function ResumePreview({ resume, actorName, mode, onDownload, reused = false, do
   );
 }
 
+type ChatTurn = { id: number; text: string; result?: DashboardCommandResult };
+const maxTurns = 8;
+
+type AnswerProps = {
+  result: DashboardCommandResult; role: DashboardRole; actorName: string; pending: boolean; latest: boolean; downloading: boolean; headingId: string;
+  onAsk(text: string, jobId?: string): void; onDownload(resume: TailoredCv): void; onRemove(): void;
+  onProposalApplied(): void; onProposalDismissed(): void;
+};
+
+/** One assistant answer in the conversation. Earlier answers fold their results away to keep the thread short. */
+function AssistantAnswer({ result, role, actorName, pending, latest, downloading, headingId, onAsk, onDownload, onRemove, onProposalApplied, onProposalDismissed }: AnswerProps) {
+  const items = result.items.length > 0 && <ul className="assistant-items">{result.items.map((item, index) => {
+    const href = getSafeResultHref(item.href, result.mode);
+    return <li key={`${item.id}-${index}`} className="assistant-item">
+      <div className="assistant-item-content">
+        <div className="assistant-item-heading"><p className="assistant-item-title">{item.title}</p>{item.badge && <span className="assistant-badge">{item.badge}</span>}</div>
+        {item.subtitle && <p className="assistant-item-subtitle">{item.subtitle}</p>}
+        {item.detail && <p className="assistant-item-detail">{item.detail}</p>}
+        <ResultSources sources={item.sources} mode={result.mode} />
+        {(result.kind === "opportunities" || item.recordKind === "job") && result.mode === "live" && role === "student" && <div className="assistant-job-actions"><SaveJobButton jobId={item.id} /><button className="text-action" type="button" disabled={pending} onClick={() => onAsk("Tailor my CV for " + item.title, item.id)}>Tailor my CV<ArrowUpRight aria-hidden="true" /></button></div>}
+      </div>
+      {href && <a className="assistant-link" href={href} target={href.startsWith("mailto:") ? undefined : "_blank"} rel="noopener noreferrer">{href.startsWith("mailto:") ? "Email contact" : result.kind === "contacts" || item.recordKind === "contact" || item.recordKind === "alumni" ? "View profile" : "Open link"}<ArrowUpRight size={14} aria-hidden="true" /></a>}
+    </li>;
+  })}</ul>;
+  const resume = result.resume && <ResumePreview resume={result.resume} actorName={actorName} mode={result.mode} onDownload={() => onDownload(result.resume!)} reused={result.cvDraft?.reused} downloading={downloading} />;
+  const count = result.items.length;
+  return (
+    <section className={`assistant-result${latest ? "" : " assistant-result-earlier"}`} aria-labelledby={headingId}>
+      <div className="assistant-heading"><div className="assistant-heading-main"><h3 id={headingId}>{result.title}</h3>{latest && <span className="assistant-complete-icon assistant-ready"><Check size={15} aria-hidden="true" /> Ready</span>}{result.mode === "demo" && <span className="assistant-sample">Sample answer · fictional records</span>}</div><button type="button" className="assistant-dismiss" aria-label="Remove this answer" onClick={onRemove}><X size={17} aria-hidden="true" /></button></div>
+      {result.followUp && <p className="assistant-follow-up"><CornerDownRight size={14} aria-hidden="true" />Understood as “{result.followUp.interpretedAs}”</p>}
+      <p className="assistant-message">{result.message}</p>
+      {result.proposal && <CampusProposalReview key={result.proposal.token} proposal={result.proposal} onApplied={onProposalApplied} onDismiss={onProposalDismissed} />}
+      {latest ? <>{items}{resume}</> : (count > 0 || resume) && <details className="assistant-earlier-detail"><summary>{count > 0 ? `Show ${plural(count, "result")}` : "Show tailored CV"}</summary>{items}{resume}</details>}
+    </section>
+  );
+}
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
 // A role change remounts the inner bar, cancelling the old workspace's request
 // and preventing its draft or private answer from appearing in the next role.
 export const CommandBar = forwardRef<CommandBarHandle, CommandBarProps>(function CommandBar(props, ref) {
@@ -90,14 +128,16 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [cancelled, setCancelled] = useState(false);
-  const [result, setResult] = useState<DashboardCommandResult | null>(null);
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [resumeSessions, setResumeSessions] = useState<Array<{ key: string; jobId: string; answer: DashboardCommandResult & { resume: TailoredCv } }>>([]);
   const [lastCommand, setLastCommand] = useState<{ text: string; jobId?: string; forceNewCv: boolean } | null>(null);
-  // Recent requests let the assistant resolve follow-ups ("only the hybrid ones").
-  // Cleared by "New topic" and, via remount, by a role change.
+  // Recent requests let the assistant resolve follow-ups ("only the hybrid ones", "Pune?").
+  // Cleared by "New chat" and, via remount, by a role change.
   const [conversation, setConversation] = useState<string[]>([]);
   const conversationRef = useRef<string[]>([]);
   const input = useRef<HTMLTextAreaElement>(null);
+  const nextTurn = useRef(1);
+  const latestTurn = useRef<HTMLLIElement>(null);
   const draftRef = useRef("");
   const mounted = useRef(true);
   const request = useRef<AbortController | null>(null);
@@ -139,7 +179,9 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
     setPending(true);
     setCancelled(false);
     setRequestError(null);
-    setResult(null);
+    const turnId = nextTurn.current++;
+    // A failed or stopped message is replaced by its retry instead of piling up.
+    setTurns((current) => [...current.filter((turn) => turn.result), { id: turnId, text }].slice(-maxTurns));
     setStatus("Sending your request…");
     setLastCommand({ text, jobId, forceNewCv });
     try {
@@ -152,7 +194,7 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
         if (mounted.current && request.current === controller && event.type === "status") setStatus(event.message);
       }, { signal: controller.signal });
       if (!mounted.current || request.current !== controller || controller.signal.aborted) return;
-      setResult(answer);
+      setTurns((current) => current.map((turn) => turn.id === turnId ? { ...turn, result: answer } : turn));
       const remembered = [...conversationRef.current, answer.followUp?.interpretedAs ?? text].slice(-4);
       conversationRef.current = remembered;
       setConversation(remembered);
@@ -163,7 +205,7 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
           ? sessions.map((session) => session.key === key ? { ...session, answer: { ...session.answer, cvDraft: answer.cvDraft } } : session)
           : [...sessions, { key, jobId, answer: { ...answer, resume } }]);
       }
-      setStatus(`${answer.title} is ready. Review the answer below.`);
+      setStatus(`${answer.title} is ready.`);
       if (draftRef.current === text) updateDraft("");
       onResult?.(answer);
     } catch (error) {
@@ -188,6 +230,8 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
   function newTopic() {
     conversationRef.current = [];
     setConversation([]);
+    setTurns([]);
+    setStatus("");
     input.current?.focus();
   }
   function toggleVoice() {
@@ -207,11 +251,11 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
   }
   // The PDF uses the same layout and fonts as the resume editor; name and links come from the signed-in account.
   const [downloadingPdf, setDownloadingPdf] = useState(false);
-  async function downloadResume() {
-    if (!result?.resume || result.mode !== "live" || downloadingPdf) return;
+  async function downloadResume(resume: TailoredCv) {
+    if (mode !== "live" || downloadingPdf) return;
     setDownloadingPdf(true);
     try {
-      const response = await fetch("/api/workspace/cv-pdf", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ resume: result.resume }) });
+      const response = await fetch("/api/workspace/cv-pdf", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ resume }) });
       if (!response.ok) throw new Error((await response.json().catch(() => null))?.error?.message ?? "The PDF could not be created. Try again.");
       const url = URL.createObjectURL(await response.blob());
       const anchor = document.createElement("a");
@@ -226,9 +270,22 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
     finally { setDownloadingPdf(false); }
   }
 
+  const latestId = turns.at(-1)?.id;
+  const latestAnswered = Boolean(turns.at(-1)?.result);
+  // Keep the newest message in view as the conversation grows.
+  useEffect(() => {
+    if (latestId !== undefined) latestTurn.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [latestId, latestAnswered]);
+  function updateTurn(turnId: number, change: (answer: DashboardCommandResult) => DashboardCommandResult | undefined) {
+    setTurns((current) => current.flatMap((turn) => {
+      if (turn.id !== turnId || !turn.result) return [turn];
+      const next = change(turn.result);
+      return next ? [{ ...turn, result: next }] : [];
+    }));
+  }
+
   const helpId = `${id}-help`;
   const errorId = `${id}-error`;
-  const resultId = `${id}-result`;
   const voiceStatus = voiceState === "starting" ? "Starting voice input…" : voiceState === "stopping" ? "Finishing voice input…" : "Listening. Review your draft, then send it when ready.";
 
   return (
@@ -239,10 +296,27 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
         </div>
         <div className="command-meta"><span className="command-mode">{mode === "demo" ? "Sample answers" : "Your workspace"}</span><kbd className="command-shortcut">Ctrl / Cmd K</kbd></div>
       </div>
-      {mode === "live" && role !== "student" && <p className="form-help">Try “Close the Graduate Engineer drive for Acme” or “Mark Acme relationship contacted; note: We spoke on Monday.” Campus changes are reviewed before saving.</p>}
+      {turns.length > 0 && <ol className="assistant-thread" aria-label="Conversation">{turns.map((turn, index) => {
+        const latest = index === turns.length - 1;
+        return <li key={turn.id} ref={latest ? latestTurn : undefined} className="assistant-turn">
+          <p className="assistant-user-message"><span className="sr-only">You: </span>{turn.text}</p>
+          {turn.result && <AssistantAnswer result={turn.result} role={role} actorName={actorName} pending={pending} latest={latest} downloading={downloadingPdf} headingId={`${id}-answer-${turn.id}`}
+            onAsk={(text, jobId) => { void submit(text, jobId); }}
+            onDownload={(resume) => { void downloadResume(resume); }}
+            onRemove={() => { setTurns((current) => current.filter((row) => row.id !== turn.id)); if (latest) setStatus(""); }}
+            onProposalApplied={() => {
+              window.dispatchEvent(new Event("placement:campus-changed"));
+              updateTurn(turn.id, (answer) => ({ ...answer, title: "Campus change saved", message: "The reviewed change was saved. No message was sent.", proposal: undefined }));
+              setStatus("The reviewed campus change was saved.");
+              onResult?.(turn.result!);
+            }}
+            onProposalDismissed={() => { updateTurn(turn.id, (answer) => ({ ...answer, message: "The proposed change was discarded.", proposal: undefined })); setStatus("The proposed change was discarded."); }} />}
+        </li>;
+      })}</ol>}
+      {mode === "live" && role !== "student" && turns.length === 0 && <p className="form-help">Try “Close the Graduate Engineer drive for Acme” or “Mark Acme relationship contacted; note: We spoke on Monday.” Campus changes are reviewed before saving.</p>}
       <form className="command-form" onSubmit={send} aria-busy={pending}>
         <div className="command-input-row">
-          <textarea ref={input} id={`${id}-input`} className="command-input" rows={1} maxLength={maxCommandLength} value={draft} placeholder={prompts[0] ?? "Ask about applications, opportunities, or your next step…"} aria-describedby={`${helpId}${voiceError || requestError ? ` ${errorId}` : ""}`} onChange={(event) => { speech.current?.abort(); updateDraft(event.target.value); setRequestError(null); setVoiceError(null); setCancelled(false); }} onKeyDown={inputKey} />
+          <textarea ref={input} id={`${id}-input`} className="command-input" rows={1} maxLength={maxCommandLength} value={draft} placeholder={turns.length ? "Reply or ask something new…" : prompts[0] ?? "Ask about applications, opportunities, or your next step…"} aria-describedby={`${helpId}${voiceError || requestError ? ` ${errorId}` : ""}`} onChange={(event) => { speech.current?.abort(); updateDraft(event.target.value); setRequestError(null); setVoiceError(null); setCancelled(false); }} onKeyDown={inputKey} />
           <div className="command-actions">
             {mode === "demo" || speaking ? <button type="button" className="command-mic" onClick={toggleVoice} disabled={!speechSupported || pending || voiceState === "stopping"} aria-label={!speechSupported ? "Voice input unavailable in this browser" : speaking ? "Stop voice input" : "Start voice input"} aria-pressed={speaking} title={!speechSupported ? "Type your request; this browser does not support voice input" : speaking ? "Stop voice input" : "Start voice input"}>{speaking ? <Square size={15} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}<span className="command-button-label">{speaking ? "Stop" : "Voice"}</span></button>
               : <CloudVoiceInput disabled={pending} onTypeInstead={() => input.current?.focus()} onBrowserVoice={speechSupported ? toggleVoice : undefined} onTranscript={(text) => {
@@ -254,38 +328,13 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
           </div>
         </div>
         <div className="command-footer">
-          <div className="command-prompts" aria-label="Suggested requests">{prompts.map((prompt) => <button key={prompt} type="button" className="command-prompt" onClick={() => { void submit(prompt); }} disabled={pending}><span>{prompt}</span><ArrowUpRight size={13} className="command-prompt-icon" aria-hidden="true" /></button>)}</div>
-          <div className="command-help"><p id={helpId} className="command-hint">{conversation.length ? "Follow-ups like “only hybrid” use your recent requests · " : ""}{mode === "live" || speechSupported ? "Enter to send · Voice stays a draft." : "Enter to send · Voice unavailable."}<span className="sr-only"> Shift+Enter for a new line. Review your draft before sending.</span></p>{conversation.length > 0 && <button type="button" className="command-new-topic text-action" disabled={pending} onClick={newTopic}><MessageSquarePlus size={14} aria-hidden="true" />New topic</button>}{draft.length > 1700 && <span className="command-character-count">{draft.length.toLocaleString()} / 2,000</span>}</div>
+          {turns.length === 0 && <div className="command-prompts" aria-label="Suggested requests">{prompts.map((prompt) => <button key={prompt} type="button" className="command-prompt" onClick={() => { void submit(prompt); }} disabled={pending}><span>{prompt}</span><ArrowUpRight size={13} className="command-prompt-icon" aria-hidden="true" /></button>)}</div>}
+          <div className="command-help"><p id={helpId} className="command-hint">{conversation.length ? "Reply naturally, like “only hybrid” or “Pune?” · " : ""}{mode === "live" || speechSupported ? "Enter to send · Voice stays a draft." : "Enter to send · Voice unavailable."}<span className="sr-only"> Shift+Enter for a new line. Review your draft before sending.</span></p>{(conversation.length > 0 || turns.length > 0) && <button type="button" className="command-new-topic text-action" disabled={pending} onClick={newTopic}><MessageSquarePlus size={14} aria-hidden="true" />New chat</button>}{draft.length > 1700 && <span className="command-character-count">{draft.length.toLocaleString()} / 2,000</span>}</div>
         </div>
       </form>
-      <div className="command-status" role="status" aria-live="polite" aria-atomic="true">{speaking ? <span className="command-status-content"><AudioLines size={16} aria-hidden="true" /><span>{voiceStatus}</span></span> : status ? <><span className="command-status-content">{pending ? <LoaderCircle size={16} className="command-spinner" aria-hidden="true" /> : result ? <Check size={16} aria-hidden="true" /> : cancelled ? <Square size={14} aria-hidden="true" /> : null}<span>{status}</span></span>{pending && <button type="button" className="command-cancel" onClick={() => { request.current?.abort(); }}><Square size={13} aria-hidden="true" /> Stop request</button>}</> : null}</div>
+      <div className="command-status" role="status" aria-live="polite" aria-atomic="true">{speaking ? <span className="command-status-content"><AudioLines size={16} aria-hidden="true" /><span>{voiceStatus}</span></span> : status ? <><span className="command-status-content">{pending ? <LoaderCircle size={16} className="command-spinner" aria-hidden="true" /> : latestAnswered ? <Check size={16} aria-hidden="true" /> : cancelled ? <Square size={14} aria-hidden="true" /> : null}<span>{status}</span></span>{pending && <button type="button" className="command-cancel" onClick={() => { request.current?.abort(); }}><Square size={13} aria-hidden="true" /> Stop request</button>}</> : null}</div>
       {(voiceError || requestError) && <div id={errorId} className="command-error" role="alert"><div className="command-error-message"><CircleAlert size={17} aria-hidden="true" /><p>{voiceError ?? requestError}</p></div>{requestError && lastCommand && <button type="button" className="command-retry" disabled={pending} onClick={() => { void submit(lastCommand.text, lastCommand.jobId, lastCommand.forceNewCv); }}><RotateCcw size={14} aria-hidden="true" /> Retry request</button>}</div>}
       {cancelled && lastCommand && <button type="button" className="command-retry" disabled={pending} onClick={() => { void submit(lastCommand.text, lastCommand.jobId, lastCommand.forceNewCv); }}><RotateCcw size={14} aria-hidden="true" /> Retry request</button>}
-      {result && <section className="assistant-result" aria-labelledby={resultId}>
-        <div className="assistant-heading"><div className="assistant-heading-main"><h3 id={resultId}>{result.title}</h3><span className="assistant-complete-icon assistant-ready"><Check size={15} aria-hidden="true" /> Ready</span>{result.mode === "demo" && <span className="assistant-sample">Sample answer · fictional records</span>}</div><button type="button" className="assistant-dismiss" aria-label="Dismiss assistant answer" onClick={() => { setResult(null); setStatus(""); }}><X size={17} aria-hidden="true" /></button></div>
-        {result.followUp && <p className="assistant-follow-up"><CornerDownRight size={14} aria-hidden="true" />Understood as “{result.followUp.interpretedAs}”</p>}
-        <p className="assistant-message">{result.message}</p>
-        {result.proposal && <CampusProposalReview key={result.proposal.token} proposal={result.proposal} onApplied={() => {
-          window.dispatchEvent(new Event("placement:campus-changed"));
-          setResult({ ...result, title: "Campus change saved", message: "The reviewed change was saved. No message was sent.", proposal: undefined });
-          setStatus("The reviewed campus change was saved.");
-          onResult?.(result);
-        }} onDismiss={() => { setResult(null); setStatus("The proposed change was discarded."); }} />}
-        {result.items.length > 0 && <ul className="assistant-items">{result.items.map((item, index) => {
-          const href = getSafeResultHref(item.href, result.mode);
-          return <li key={`${item.id}-${index}`} className="assistant-item">
-            <div className="assistant-item-content">
-              <div className="assistant-item-heading"><p className="assistant-item-title">{item.title}</p>{item.badge && <span className="assistant-badge">{item.badge}</span>}</div>
-              {item.subtitle && <p className="assistant-item-subtitle">{item.subtitle}</p>}
-              {item.detail && <p className="assistant-item-detail">{item.detail}</p>}
-              <ResultSources sources={item.sources} mode={result.mode} />
-              {(result.kind === "opportunities" || item.recordKind === "job") && result.mode === "live" && role === "student" && <div className="assistant-job-actions"><SaveJobButton jobId={item.id} /><button className="text-action" type="button" disabled={pending} onClick={() => { void submit("Tailor my CV for " + item.title, item.id); }}>Tailor my CV<ArrowUpRight aria-hidden="true" /></button></div>}
-            </div>
-            {href && <a className="assistant-link" href={href} target={href.startsWith("mailto:") ? undefined : "_blank"} rel="noopener noreferrer">{href.startsWith("mailto:") ? "Email contact" : result.kind === "contacts" || item.recordKind === "contact" || item.recordKind === "alumni" ? "View profile" : "Open link"}<ArrowUpRight size={14} aria-hidden="true" /></a>}
-          </li>;
-        })}</ul>}
-        {result.resume && <ResumePreview resume={result.resume} actorName={actorName} mode={result.mode} onDownload={() => { void downloadResume(); }} reused={result.cvDraft?.reused} downloading={downloadingPdf} />}
-      </section>}
       {resumeSessions.length > 0 && <div className="assistant-resume-sessions">{resumeSessions.map((session) => <details open key={session.key} className="assistant-resume-session"><summary><FileText aria-hidden="true" />Resume draft · {session.answer.resume.target_role}</summary><p className="form-help">This editor stays open while you ask other questions. Save a version before leaving this page.</p><CvDraftActions draft={session.answer.cvDraft} pending={pending} onGenerate={() => { void submit("Tailor my CV for " + session.answer.resume.target_role, session.jobId, true); }} /><ResumeLauncher jobId={session.jobId} resume={session.answer.resume} onSaved={() => onResult?.(session.answer)} /></details>)}</div>}
     </section>
   );

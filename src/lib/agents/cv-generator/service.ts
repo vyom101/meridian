@@ -7,6 +7,12 @@ import { generationInputSchema, githubEvidenceSchema, githubToolSchema, githubUs
 import { createEvidenceResume } from "./recovery";
 import { logGroundingOutcome, type GroundingOutcome } from "./telemetry";
 import type { GroundingReason } from "./errors";
+import { GithubApiError } from "./errors";
+
+/** A saved username, or null when the student has none (or saved something that isn't a username). */
+export const optionalGithubUsername = (value: unknown) => { const parsed = githubUsernameSchema.safeParse(value); return parsed.success ? parsed.data : null; };
+/** GitHub has no such user (or none of their repositories could be read): build the CV from the profile alone. */
+export const isMissingGithubAccount = (error: unknown) => error instanceof GithubApiError && error.code === "GITHUB_NOT_FOUND";
 
 export type ResumeStore = {
   readStudent(studentId: string): Promise<{ id: string; githubUsername: string | null; staticProfile: unknown; cachedRepositories?: unknown } | null>;
@@ -14,7 +20,7 @@ export type ResumeStore = {
 };
 export type ResumeTools = {
   studentId: string;
-  read_user_static_profile(args: unknown): Promise<{ static_profile_json: StaticProfile; github_username: string }>;
+  read_user_static_profile(args: unknown): Promise<{ static_profile_json: StaticProfile; github_username: string | null }>;
   fetch_github_repos(args: unknown): Promise<GithubEvidence[]>;
 };
 export type ResumeModel = {
@@ -48,7 +54,7 @@ export function createAtsResumeService({ store, github, model, keywordCache,onRe
         value: Annotation<unknown>(),
         input: Annotation<GenerationInput>(),
         profile: Annotation<StaticProfile>(),
-        username: Annotation<string>(),
+        username: Annotation<string | null>(),
         cachedRepositories: Annotation<GithubEvidence[] | undefined>(),
         keywords: Annotation<string[]>(),
         generated: Annotation<unknown>(),
@@ -69,9 +75,9 @@ export function createAtsResumeService({ store, github, model, keywordCache,onRe
           if (!student || student.id !== state.studentId) throw new CvGenerationError("STUDENT_NOT_FOUND", "No student profile is available for this account.");
           const parsedProfile = staticProfileSchema.safeParse(student.staticProfile);
           if (!parsedProfile.success) throw new CvGenerationError("INVALID_PROFILE", "Add valid education, experience, certificates, and skills before generating a CV.");
-          const parsedUsername = githubUsernameSchema.safeParse(student.githubUsername);
-          if (!parsedUsername.success) throw new CvGenerationError("GITHUB_USERNAME_REQUIRED", "Add a valid GitHub username to your student profile.");
-          return { profile: parsedProfile.data, username: parsedUsername.data, cachedRepositories: reusableRepositories(student.cachedRepositories, parsedUsername.data) };
+          // GitHub is optional: without it the CV is built from the saved profile alone.
+          const username = optionalGithubUsername(student.githubUsername);
+          return { profile: parsedProfile.data, username, cachedRepositories: username ? reusableRepositories(student.cachedRepositories, username) : [] };
         })
         .addNode("extract_keywords", async (state) => {
           const extract = async () => validateKeywords(await model.extractKeywords(state.input), state.input);
@@ -92,17 +98,22 @@ export function createAtsResumeService({ store, github, model, keywordCache,onRe
             },
             async fetch_github_repos(args) {
               if (!profileRead) throw new CvGenerationError("INVALID_TOOL_ORDER", "Read the student profile before fetching GitHub evidence.");
-              if (githubToolSchema.parse(args).github_username.toLowerCase() !== state.username.toLowerCase()) throw new CvGenerationError("FORBIDDEN_TOOL_ACCESS", "The GitHub tool is bound to the saved student account.");
               if (repoEvidence) return repoEvidence;
+              const username = state.username;
+              if (!username) { repoEvidence = []; return repoEvidence; }
+              if (githubToolSchema.parse(args).github_username.toLowerCase() !== username.toLowerCase()) throw new CvGenerationError("FORBIDDEN_TOOL_ACCESS", "The GitHub tool is bound to the saved student account.");
               if (state.cachedRepositories) {
                 repoEvidence = state.cachedRepositories;
                 return repoEvidence;
               }
-              const repos = z.array(githubEvidenceSchema).max(12).parse(await github.fetchGithubRepos(state.username, `${state.input.target_role}\n${state.keywords.join(" ")}`));
-              if (repos.some((repo) => !ownsRepository(repo, state.username))) {
+              let fetched: unknown;
+              try { fetched = await github.fetchGithubRepos(username, `${state.input.target_role}\n${state.keywords.join(" ")}`); }
+              catch (error) { if (!isMissingGithubAccount(error)) throw error; repoEvidence = []; return repoEvidence; }
+              const repos = z.array(githubEvidenceSchema).max(12).parse(fetched);
+              if (repos.some((repo) => !ownsRepository(repo, username))) {
                 throw new CvGenerationError("INVALID_GITHUB_EVIDENCE", "Repository evidence did not belong to the saved account.");
               }
-              try { await store.cacheGithubRepositories(state.studentId, state.username, repos); }
+              try { await store.cacheGithubRepositories(state.studentId, username, repos); }
               catch { throw new CvGenerationError("CACHE_WRITE_FAILED", "GitHub evidence could not be saved. Retry after checking the profile and database connection."); }
               repoEvidence = repos;
               return repos;

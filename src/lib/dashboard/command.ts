@@ -53,7 +53,7 @@ type CommandDependencies = PlacementCommandDependencies & {
   scout?(studentId: string, query: string, onProgress?: (message: string) => void): Promise<{ cards: ScoutCard[]; related_companies?: RelatedCompany[]; unverified_leads?: UnverifiedScoutLead[]; used_external_search: boolean; saved_match_count?: number; new_match_count?: number; discovery_notice?: string }>;
   combinedScout?(userId: string, query: string, onProgress?: (message: string) => void): Promise<CombinedScoutResult>;
   generateCv?(studentId: string, input: { target_role: string; job_description: string }): Promise<TailoredCv>;
-  generateCvDraft?(studentId:string,jobId:string,input:{target_role:string;job_description:string},options:{forceNew:boolean}):Promise<{resume:TailoredCv;reused:boolean;generatedAt:string;sourceOnly?:boolean}>;
+  generateCvDraft?(studentId:string,jobId:string,input:{target_role:string;job_description:string},options:{forceNew:boolean}):Promise<{resume:TailoredCv;reused:boolean;generatedAt:string;sourceOnly?:boolean;github?:"none"|"not_found"}>;
   loadResumeTarget?(studentId: string, jobId: string): Promise<{ title: string; description: string } | null>;
   searchJobs?(userId: string, search: JobSearch): Promise<JobsResponse>;
   proposeCampus?(actor: WorkspaceActor, text: string, scope: ReviewedCampusScope): Promise<CampusProposal>;
@@ -101,8 +101,10 @@ const isScout = (text: string) => {
 /** A refinement of the previous request rather than a new topic. Deliberately narrow. */
 export const isFollowUpRequest = (text: string) => {
   const value = text.trim();
-  return /^(?:and|also|now|only|just|but|instead|same|what about|how about|filter|narrow|exclude|except|without|sort|limit|show only|only show)\b/i.test(value)
-    || /\b(?:those|these|them|ones|the same|instead|that one|from (?:that|this) list|of them)\b/i.test(value);
+  return /^(?:and|also|now|only|just|but|instead|same|what about|how about|what if|filter|narrow|exclude|except|without|sort|limit|show only|only show|show more|more|any|other|another|in|at|for|with|remote|hybrid|on-?site)\b/i.test(value)
+    || /\b(?:those|these|them|ones|the same|instead|that one|this one|from (?:that|this) list|of them|more like (?:this|that|these|those)|(?:that|this) (?:company|role|job|opening|contact|person)|the (?:first|second|third|fourth|fifth|last|top) (?:one|job|role|opening|company|contact|result))\b/i.test(value)
+    // A short chat reply such as "Pune?" or "remote too?" only makes sense next to the previous message.
+    || /\?$/.test(value) && value.split(/\s+/).length <= 3;
 };
 const followUpSchema = z.strictObject({ request: z.string().trim().min(1).max(2000) });
 const contains = (value: string | null | undefined, term: string) => (value ?? "").toLowerCase().includes(term.toLowerCase());
@@ -209,6 +211,7 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
       const draft=dependencies.generateCvDraft?await dependencies.generateCvDraft(snapshot.viewer.id,jobId,input,{forceNew:forceNewCv}):undefined;
       const resume=draft?.resume??await dependencies.generateCv!(snapshot.viewer.id,input);
       return { kind: "cv", title: "Tailored ATS CV", message: (draft?.sourceOnly?`${draft.reused?"Opened your existing source-based draft":"Created a source-based draft"} after unsupported AI wording was removed. Original profile facts and repository evidence were kept; review and edit the conservative wording before using it.${draft.reused?" No new AI generation was needed.":""}`:draft?.reused?"Opened your existing draft: the profile, role and GitHub evidence still match. No new AI generation was needed.":"Created from your saved profile and GitHub evidence for the selected role. Review the content before using it.")
+          + (draft?.github === "none" ? " No GitHub account is linked, so this CV uses your profile only. Add a GitHub username in Edit profile to include your projects." : draft?.github === "not_found" ? " GitHub has no user with the username in your profile, so projects were left out. Check it in Edit profile." : "")
         + (job.needsRecheck ? " This CV uses the saved job description; check the original listing to confirm the opening is still available." : ""), mode: "live", items: [], resume, ...(draft?{cvDraft:{reused:draft.reused,generatedAt:draft.generatedAt,...(draft.sourceOnly?{sourceOnly:true}:{})}}:{}) };
     }
     async function scout(snapshot: DashboardSnapshot, { role, text }: CommandRequest): Promise<DashboardCommandResult> {
