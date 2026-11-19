@@ -35,4 +35,12 @@ describe("bounded dashboard AI tools", () => {
     const failure = createLangChainDashboardCommandModel(scriptedChat([new Error("secret api key in upstream error")]).factory);
     await expect(failure.parseIntent("Show applications", "student")).rejects.toThrow("Configure the AI provider");
   });
+
+  it("retries once when the model returns malformed output, then reports it", async () => {
+    const recovered = scriptedChat([response([jsonMessage({ action: "not-an-action" })]), response([jsonMessage(intent)])]);
+    await expect(createLangChainDashboardCommandModel(recovered.factory).parseIntent("Which saved jobs are hybrid?", "student")).resolves.toEqual(intent);
+    expect(recovered.requests).toHaveLength(2);
+    const broken = scriptedChat([response([jsonMessage({ action: "x" })]), response([jsonMessage({ action: "y" })])]);
+    await expect(createLangChainDashboardCommandModel(broken.factory).parseIntent("Which saved jobs are hybrid?", "student")).rejects.toMatchObject({ code: "COMMAND_MODEL_INVALID" });
+  });
 });
