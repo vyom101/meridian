@@ -105,7 +105,7 @@ describe("agent provider request budgets without reducing evidence or capabiliti
           expect({ id, query, batch }).toEqual({ id: scoutUserId, query: "Find companies and contacts", batch: scoutBatch() });
         },
       },
-      discovery: { async search(query) { effects.push("search"); return query.includes("published work email") ? [] : [scoutSource()]; } },
+      discovery: { async search(query) { effects.push("search"); return query.includes("site:linkedin.com/in") ? [] : [scoutSource()]; } },
     });
     expect(await service.run(scoutUserId, "Find companies and contacts")).toMatchObject({ used_external_search: true });
     expect(effects).toEqual(["read", "search", "write", "search", "read"]);

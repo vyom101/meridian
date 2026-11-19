@@ -102,7 +102,7 @@ describe("unverified public Scout leads", () => {
       async upsertDiscoveries(_id, _query, batch) { saved.push(...batch.companies); },
     }, model: { async parseIntent() { return noScoutFilters; }, async invokeTool(_name, args, execute) { return execute(args); },
       async extractDiscoveries() { return ++calls === 1 ? { companies: [scoutBatch(1).companies[0], scoutBatch(2).companies[0]], contacts: [] } : { companies: [], contacts: [] }; },
-    }, discovery: { async search(query) { return query.includes("published work email") ? [contactPages[query.includes("acme1.example") ? 0 : 1]] : [scoutSource(1), scoutSource(2)]; } } });
+    }, discovery: { async search(query) { return query.includes("site:linkedin.com/in") ? [contactPages[query.includes("Acme 1") ? 0 : 1]] : [scoutSource(1), scoutSource(2)]; } } });
     const result = await service.run(scoutUserId, "Find public company contacts");
     expect(calls).toBe(3);
     expect(result.unverified_leads?.map((lead) => lead.source_url)).toEqual(expect.arrayContaining(contactPages.map((page) => page.url)));

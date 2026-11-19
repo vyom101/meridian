@@ -57,6 +57,23 @@ const ScoutState = Annotation.Root({
 });
 type ScoutStateValue = typeof ScoutState.State;
 
+const peopleRoles: Record<string, string> = {
+  cxo: 'founder OR "co-founder" OR CEO', vp_plus: 'founder OR CEO OR VP OR director', vp: 'VP OR "vice president"',
+  director: 'director OR head', manager: 'manager OR head', recruiter: 'recruiter OR HR OR "talent acquisition"', ic: 'engineer OR developer',
+};
+/**
+ * A search aimed only at people's LinkedIn profiles at one company. Ordinary searches for
+ * "HR at <company>" mostly return the company's job ads; profile results name the person,
+ * their title and employer, which is the evidence a contact needs.
+ */
+export function linkedinPeopleQuery(company: string, filters: Pick<ScoutFilters, "seniority_level" | "college_name" | "person_location">): string {
+  const clean = (value: string) => value.replace(/["()]/g, " ").replace(/\s+/g, " ").trim();
+  const roles = peopleRoles[filters.seniority_level ?? ""] ?? 'recruiter OR HR OR "talent acquisition" OR founder';
+  // Profiles only: mixing in other sites (even an email domain) lets job ads crowd out people.
+  // Published work emails come from the company's own pages, which the first search covers.
+  return [`site:linkedin.com/in "${clean(company)}"`, `(${roles})`, filters.college_name ? `"${clean(filters.college_name)}"` : "", filters.person_location ? clean(filters.person_location) : ""].filter(Boolean).join(" ").slice(0, 400);
+}
+
 export function createScoutService({ store, model, discovery, onProgress }: { store: ScoutStore; model: ScoutModel; discovery: ScoutDiscovery; onProgress?: ScoutProgress }) {
   // Model arguments can never replace identity, filters, or a tool's result.
   async function invoke<T>(name: ScoutToolName, args: unknown, execute: () => Promise<T>): Promise<T> {
@@ -179,6 +196,7 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
     })
     .addNode("search_external", async (state) => {
       const peopleFirst = state.filters.is_alumni && state.filters.college_name && model.extractAlumniCandidates;
+      // A request naming a company and asking for people also searches that company's LinkedIn profiles.
       const sources = await invoke("search_external_companies_and_jobs", { query: state.query, filters: state.filters }, () => search(state, peopleFirst ? alumniSearchQuery(state.filters) : state.query));
       return { sources, firstSources: sources, publicSources: sources, externalCalls: state.externalCalls + 1 };
     })
@@ -213,13 +231,14 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
       const [domain, name] = state.enrichmentTargets[state.enrichmentIndex];
       const filters = state.filters;
       const args = { company_domain: domain, role_filter: filters.seniority_level, college_filter: filters.college_name };
-      const query = `${name} ${domain} published work email LinkedIn ${filters.seniority_level ?? "HR recruiter founder"} ${filters.college_name ?? ""} ${filters.person_location ?? ""}`.trim();
+      const query = linkedinPeopleQuery(name, filters);
       const sources = await invoke("enrich_person_contact", args, () => search(state, query));
       return { sources, publicSources: sources, externalCalls: state.externalCalls + 1 };
     })
     .addNode("validate_enrichment", async ({ query, firstSources, sources, alumniCandidates, alumniIndex }) => {
       const merged = new Map<string, ScoutSource>();
-      for (const source of [...firstSources, ...sources]) {
+      // This step's people results come first so the evidence limit below never drops them.
+      for (const source of [...sources, ...firstSources]) {
         const previous = merged.get(source.url);
         merged.set(source.url, previous ? { ...source, content: `${previous.content}\n${source.content}`.slice(0, 25_000) } : source);
       }

@@ -35,7 +35,7 @@ function graphFixture(options: { initialSources?: ScoutSource[]; enrichmentSourc
       return batch;
     },
   };
-  const discovery = { async search(query: string) { events.push("search"); return query.includes("published work email") ? options.enrichmentSources ?? [] : options.initialSources ?? [scoutSource()]; } };
+  const discovery = { async search(query: string) { events.push("search"); return query.includes("site:linkedin.com/in") ? options.enrichmentSources ?? [] : options.initialSources ?? [scoutSource()]; } };
   return { service: createScoutService({ store, model, discovery }), tools, events, saved };
 }
 
@@ -98,7 +98,7 @@ describe("Scout graph stages", () => {
     const service = createScoutService({ store, model, discovery: { async search(query) { searched.push(query); return searched.length === 1 ? [1, 2, 3, 4, 5].map(scoutSource) : [scoutSource(searched.length + 4)]; } } });
     expect(await service.run(scoutUserId, "Find companies")).toMatchObject({ used_external_search: true, discovery_limited: true });
     expect(searched).toHaveLength(4);
-    expect(searched.slice(1).map((query) => query.match(/acme\d+\.example/)![0])).toEqual(["acme1.example", "acme2.example", "acme3.example"]);
+    expect(searched.slice(1).map((query) => query.match(/Acme \d+/)![0])).toEqual(["Acme 1", "Acme 2", "Acme 3"]);
     expect(tools.filter((name) => name === "upsert_to_datalake")).toHaveLength(4);
     expect(written.flatMap((batch) => batch.companies)).toHaveLength(8);
   });
@@ -120,7 +120,7 @@ describe("Scout graph stages", () => {
       async invokeTool(_name, args, execute) { return execute(args); },
       async extractDiscoveries(_query, sources) { return scoutBatch(sources[0].url.includes("acme1") ? 1 : 2); },
     };
-    const service = createScoutService({ store, model, discovery: { async search(query) { return query.includes("published work email") ? [] : [scoutSource(query.includes("Alpha") ? 1 : 2)]; } } });
+    const service = createScoutService({ store, model, discovery: { async search(query) { return query.includes("site:linkedin.com/in") ? [] : [scoutSource(query.includes("Alpha") ? 1 : 2)]; } } });
     const [alpha, beta] = await Promise.all([service.run(scoutUserId, "Find alumni from Alpha College at Acme 1"), service.run(otherScoutUserId, "Find alumni from Beta College at Acme 2")]);
     expect(alpha).toMatchObject({ filters: { college_name: "Alpha College" }, cards: [{ company_name: "Acme 1" }] });
     expect(beta).toMatchObject({ filters: { college_name: "Beta College" }, cards: [{ company_name: "Acme 2" }] });

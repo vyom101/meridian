@@ -18,7 +18,7 @@ function setup(options: { rows?: ScoutCard[]; intent?: unknown; role?: string; w
     async invokeTool(_name, args, execute) { if (options.skipTool) return undefined as never; return execute(args); },
     async extractDiscoveries(_query, sources) { events.push("extract"); return sources.length ? scoutBatch() : { companies: [], contacts: [] }; },
   };
-  const discovery = { async search(query: string) { events.push("external"); if (options.discoveryFails) throw Error("provider failed"); if (query.includes("published work email") && options.enrichmentFails) throw Error("enrichment failed"); return query.includes("published work email") ? [] : [scoutSource()]; } };
+  const discovery = { async search(query: string) { events.push("external"); if (options.discoveryFails) throw Error("provider failed"); if (query.includes("site:linkedin.com/in") && options.enrichmentFails) throw Error("enrichment failed"); return query.includes("site:linkedin.com/in") ? [] : [scoutSource()]; } };
   return { service: createScoutService({ store, model, discovery }), events, queries, saved };
 }
 
