@@ -28,7 +28,15 @@ export function createGithubFetcher(options: Options = {}) {
   const timeoutMs = z.number().int().min(1).max(30_000).parse(options.timeoutMs ?? 10_000);
   const maxBytes = z.number().int().min(1).max(8_000_000).parse(options.maxResponseBytes ?? 2_000_000);
 
-  async function request(path: string, raw = false, optionalStatuses: number[] = []) {
+  async function request(path: string, raw = false, optionalStatuses: number[] = []): Promise<{ response: Response; body: unknown }> {
+    try { return await requestOnce(path, raw, optionalStatuses); }
+    catch (error) {
+      // A slow or dropped GitHub response is usually momentary: retry once.
+      if (!(error instanceof GithubApiError) || !["GITHUB_TIMEOUT", "GITHUB_UNAVAILABLE"].includes(error.code) || error.status !== undefined) throw error;
+      return requestOnce(path, raw, optionalStatuses);
+    }
+  }
+  async function requestOnce(path: string, raw = false, optionalStatuses: number[] = []) {
     const headers: Record<string, string> = { Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10", "User-Agent": "college-placement-resume" };
     if (options.token) headers.Authorization = `Bearer ${options.token}`;
     let response: Response;
@@ -65,6 +73,7 @@ export function createGithubFetcher(options: Options = {}) {
       return { response, body: raw ? body : JSON.parse(body) as unknown };
     } catch {
       await reader?.cancel().catch(() => {});
+      if (signal.aborted) throw new GithubApiError("GITHUB_TIMEOUT", "GitHub took too long to respond. Try again in a moment.");
       throw new GithubApiError("GITHUB_INVALID_RESPONSE", "GitHub returned oversized, incomplete, or invalid data.");
     } finally { reader?.releaseLock(); }
   }
@@ -91,7 +100,9 @@ export function createGithubFetcher(options: Options = {}) {
     const selected = [...new Map(repos.filter((repo) => !repo.fork && !repo.archived && !repo.disabled && !repo.private && repo.size > 0 && repo.default_branch && repo.owner.login.toLowerCase() === username.toLowerCase()).map((repo) => [repo.id, repo])).values()]
       .sort((a, b) => rank(b) - rank(a)).slice(0, maxRepositories);
     const result: GithubEvidence[] = [];
+    let lastSkip: GithubApiError | undefined;
     for (const repo of selected) {
+     try {
       const base = `/repos/${encodeURIComponent(repo.owner.login)}/${encodeURIComponent(repo.name)}`;
       const ref = `ref=${encodeURIComponent(repo.default_branch!)}`;
       const expectedUrl = `https://github.com/${repo.owner.login}/${repo.name}`;
@@ -139,7 +150,14 @@ export function createGithubFetcher(options: Options = {}) {
         dependency_files: manifests.map((file) => file.path), manifests, commit_count: commitCount,
         deployed_url: deployedUrl, fetched_at: new Date().toISOString(), evidence_warnings: warnings,
       }));
+     } catch (error) {
+        // Skip a repository GitHub can't serve properly; the others still count as evidence.
+        // Rate limits and access problems affect every repository, so they still stop here.
+        if (!(error instanceof GithubApiError) || !["GITHUB_INVALID_RESPONSE", "GITHUB_TIMEOUT", "GITHUB_UNAVAILABLE", "GITHUB_NOT_FOUND"].includes(error.code) || error.code === "GITHUB_UNAVAILABLE" && error.status !== undefined) throw error;
+        lastSkip = error;
+      }
     }
+    if (!result.length && lastSkip) throw lastSkip;
     return result;
   }
   return { fetchGithubRepos };
