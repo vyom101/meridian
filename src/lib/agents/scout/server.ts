@@ -1,4 +1,5 @@
 import "server-only";
+import type { ScoutProgress } from "./found";
 import { createPlacementChatModel, readAgentModelConfig } from "../../ai/runtime";
 import { getDb } from "../../../db/client";
 import { createScoutDiscovery } from "./search";
@@ -29,7 +30,7 @@ async function studentContext(db: ReturnType<typeof getDb>, userId: string): Pro
 }
 
 /** Trusted server callers must supply the authenticated student/TPO ID. */
-export async function runScout(userId: string, query: string, onProgress?: (message: string) => void) {
+export async function runScout(userId: string, query: string, onProgress?: ScoutProgress) {
   const settings = readAgentModelConfig("scout");
   const apiKey = settings.apiKey;
   if (!apiKey) throw new ScoutError("SCOUT_MISSING_CONFIGURATION", `Set ${settings.keyName} to enable Scout.`);
@@ -43,7 +44,7 @@ export async function runScout(userId: string, query: string, onProgress?: (mess
 }
 
 /** Mixed discovery retains one saved identity and a bounded set of runtime providers. */
-export async function runCombinedScout(userId: string, query: string, onProgress?: (message: string) => void) {
+export async function runCombinedScout(userId: string, query: string, onProgress?: ScoutProgress) {
   const session = await requireWorkspaceSession();
   if (session.userId !== userId || !["student", "tpo"].includes(session.role)) throw new ScoutError("SCOUT_FORBIDDEN", "Run discovery from your signed-in student or placement officer workspace.");
   const settings = readAgentModelConfig("scout");

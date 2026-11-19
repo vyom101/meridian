@@ -23,6 +23,7 @@ const resultSchema = z.strictObject({
 });
 const statusSchema = z.strictObject({ message: z.string().min(1).max(2000) });
 const errorSchema = statusSchema.extend({ code: z.string().max(100).optional() });
+const progressSchema = statusSchema.extend({ found: z.array(z.strictObject({ name: z.string().min(1).max(200), title: z.string().max(300), company: z.string().max(300), href: z.string().max(2000) })).max(10).optional() });
 
 export class DashboardStreamError extends Error {
   constructor(message: string, readonly code: string) {
@@ -82,9 +83,9 @@ export async function readDashboardCommandStream(
     let payload: unknown;
     try { payload = JSON.parse(data.join("\n")); } catch { throw invalidStream(); }
     if (eventName === "status") {
-      const parsed = statusSchema.safeParse(payload);
+      const parsed = progressSchema.safeParse(payload);
       if (!parsed.success) throw invalidStream();
-      onEvent?.({ type: "status", message: parsed.data.message });
+      onEvent?.({ type: "status", message: parsed.data.message, ...(parsed.data.found ? { found: parsed.data.found } : {}) });
     } else if (eventName === "result") {
       if (!response.ok) throw httpError(response.status);
       const parsed = resultSchema.safeParse(payload);

@@ -56,4 +56,4 @@ export type DashboardCommandResult = {
   /** Present when a follow-up was rewritten into a standalone request. */
   followUp?: { interpretedAs: string };
 };
-export type DashboardStreamEvent = { type: "status"; message: string } | { type: "result"; result: DashboardCommandResult } | { type: "error"; message: string; code?: string } | { type: "done" };
+export type DashboardStreamEvent = { type: "status"; message: string; found?: Array<{ name: string; title: string; company: string; href: string }> } | { type: "result"; result: DashboardCommandResult } | { type: "error"; message: string; code?: string } | { type: "done" };

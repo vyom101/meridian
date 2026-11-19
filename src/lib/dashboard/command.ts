@@ -1,3 +1,4 @@
+import type { ScoutProgress } from "../agents/scout/found";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { isSameAppOrigin } from "../http/origin";
 import { z } from "zod";
@@ -50,8 +51,8 @@ export type DashboardCommandModel = {
 type CommandDependencies = PlacementCommandDependencies & {
   load(role: DashboardRole): Promise<DashboardSnapshot>;
   model?: DashboardCommandModel;
-  scout?(studentId: string, query: string, onProgress?: (message: string) => void): Promise<{ cards: ScoutCard[]; related_companies?: RelatedCompany[]; unverified_leads?: UnverifiedScoutLead[]; used_external_search: boolean; saved_match_count?: number; new_match_count?: number; discovery_notice?: string }>;
-  combinedScout?(userId: string, query: string, onProgress?: (message: string) => void): Promise<CombinedScoutResult>;
+  scout?(studentId: string, query: string, onProgress?: ScoutProgress): Promise<{ cards: ScoutCard[]; related_companies?: RelatedCompany[]; unverified_leads?: UnverifiedScoutLead[]; used_external_search: boolean; saved_match_count?: number; new_match_count?: number; discovery_notice?: string }>;
+  combinedScout?(userId: string, query: string, onProgress?: ScoutProgress): Promise<CombinedScoutResult>;
   generateCv?(studentId: string, input: { target_role: string; job_description: string }): Promise<TailoredCv>;
   generateCvDraft?(studentId:string,jobId:string,input:{target_role:string;job_description:string},options:{forceNew:boolean}):Promise<{resume:TailoredCv;reused:boolean;generatedAt:string;sourceOnly?:boolean;github?:"none"|"not_found"}>;
   loadResumeTarget?(studentId: string, jobId: string): Promise<{ title: string; description: string } | null>;
@@ -181,7 +182,7 @@ export function queryDashboardSnapshot(snapshot: DashboardSnapshot, intent: Dash
 }
 
 export function createDashboardCommandService(dependencies: CommandDependencies) {
-  return { async run(value: unknown, status: (message: string) => void = () => {}): Promise<DashboardCommandResult> {
+  return { async run(value: unknown, status: ScoutProgress = () => {}): Promise<DashboardCommandResult> {
     type CommandRequest = z.infer<typeof dashboardCommandSchema>;
     const State = Annotation.Root({
       value: Annotation<unknown>(), request: Annotation<CommandRequest>(), snapshot: Annotation<DashboardSnapshot>(),
@@ -456,7 +457,7 @@ async function readBoundedCommand(request: Request): Promise<unknown> {
 }
 
 /** The same bounded event contract is used for validation, authorization and execution failures. */
-export function createDashboardCommandHandler(service: { run(value: unknown, status: (message: string) => void): Promise<DashboardCommandResult> }) {
+export function createDashboardCommandHandler(service: { run(value: unknown, status: ScoutProgress): Promise<DashboardCommandResult> }) {
   return async (request: Request): Promise<Response> => {
     let cancelled = false;
     const encoder = new TextEncoder();
@@ -467,9 +468,9 @@ export function createDashboardCommandHandler(service: { run(value: unknown, sta
           if (!isSameAppOrigin(request, { allowOriginlessSameOriginFetch: true })) throw new DashboardError("COMMAND_ORIGIN", "Open this dashboard in the app and retry the command.", 403);
           if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new DashboardError("COMMAND_INVALID", "Send a JSON command from the dashboard.");
           const body = await readBoundedCommand(request);
-          const result = await service.run(body, (message) => {
+          const result = await service.run(body, (message, found) => {
             if (cancelled || request.signal.aborted) throw new DashboardError("COMMAND_CANCELLED", "The command was cancelled. Retry from the dashboard.");
-            emit("status", { message });
+            emit("status", { message, ...(found?.length ? { found: found.slice(0, 10) } : {}) });
           });
           emit("result", result);
         } catch (error) {

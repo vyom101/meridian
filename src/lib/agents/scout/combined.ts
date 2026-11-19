@@ -1,3 +1,4 @@
+import { foundContacts, type ScoutProgress } from "./found";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import { JobsError, type JobsResponse, type JobSearch, type PublicJob } from "../../jobs/types";
@@ -20,7 +21,7 @@ export type CombinedScoutModel = ScoutModel & {
 type CombinedStore = ScoutStore & { queryJobs(search: JobSearch): Promise<PublicJob[]> };
 /** The student's own saved preferences and skills, used to search for roles that fit them. */
 export type StudentContext = { preferences: CareerPreferences | null; skills: string[] };
-type Dependencies = { store: CombinedStore; model: CombinedScoutModel; discovery: ScoutDiscovery; jobs: { refresh(userId: string, search: JobSearch): Promise<JobsResponse> }; onProgress?: (message: string) => void; context?: StudentContext };
+type Dependencies = { store: CombinedStore; model: CombinedScoutModel; discovery: ScoutDiscovery; jobs: { refresh(userId: string, search: JobSearch): Promise<JobsResponse> }; onProgress?: ScoutProgress; context?: StudentContext };
 /**
  * The role words in a job query, without company or place filler. "startup jobs in
  * Mumbai" or "hybrid roles" name no role, so they become null and the student's own
@@ -258,7 +259,10 @@ export function createCombinedScoutService(dependencies: Dependencies) {
               searches++;
               return dependencies.discovery.search(text, options);
             },
-            save: (batch) => store.upsertDiscoveries(userId, query, batch), onProgress: dependencies.onProgress });
+            save: async (batch) => {
+              await store.upsertDiscoveries(userId, query, batch);
+              if (batch.contacts.length) dependencies.onProgress?.(`Saved ${batch.contacts.length === 1 ? "a contact" : `${batch.contacts.length} contacts`} found on a job page.`, foundContacts(batch));
+            }, onProgress: dependencies.onProgress });
           leadDomains.push(...resolved.domains);
           namedContacts = resolved.namedOnly;
         } catch (error) {

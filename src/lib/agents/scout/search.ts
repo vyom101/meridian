@@ -42,9 +42,19 @@ const publicSearchCache = createScoutSearchCache();
 export function createScoutDiscovery(env: Record<string, string | undefined> = process.env, options: Omit<DiscoveryHttpOptions, "apiKey"> & { cache?: ReturnType<typeof createScoutSearchCache> } = {}): ScoutDiscovery {
   const config = readScoutSearchConfig(env);
   const { cache = publicSearchCache, ...transport } = options;
-  const upstream = config.provider === "deepseek"
-    ? createDeepSeekDiscovery({ ...transport, apiKey: config.apiKey, model: env.DEEPSEEK_SCOUT_MODEL?.trim() || env.DEEPSEEK_MODEL?.trim() || "deepseek-flash" })
+  const deepseek = () => createDeepSeekDiscovery({ ...transport, apiKey: env.DEEPSEEK_API_KEY?.trim() || undefined, model: env.DEEPSEEK_SCOUT_MODEL?.trim() || env.DEEPSEEK_MODEL?.trim() || "deepseek-flash" });
+  const primary = config.provider === "deepseek" ? deepseek()
     : config.provider === "serper" ? createSerperDiscovery({ ...transport, apiKey: config.apiKey }) : createFirecrawlDiscovery({ ...transport, apiKey: config.apiKey });
+  // Serper finds LinkedIn profiles far better, but its credits are finite: when it fails or runs
+  // out, keep searching through DeepSeek instead of stopping the student's request.
+  const fallback = config.provider === "serper" && env.DEEPSEEK_API_KEY?.trim() ? deepseek() : null;
+  const upstream: ScoutDiscovery = !fallback ? primary : { supportsPagination: primary.supportsPagination, async search(query, settings) {
+    try { return await primary.search(query, settings); }
+    catch (error) {
+      if (!(error instanceof ScoutError) || !["SCOUT_DISCOVERY_FAILED", "SCOUT_MISSING_CONFIGURATION"].includes(error.code)) throw error;
+      return fallback.search(query, settings);
+    }
+  } };
   return { supportsPagination: upstream.supportsPagination, async search(value, settings) {
     const query = z.string().trim().min(3).max(4000).parse(value);
     const limit = z.union([z.literal(5), z.literal(10)]).parse(settings?.limit ?? 5);

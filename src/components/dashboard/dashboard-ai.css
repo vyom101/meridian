@@ -86,3 +86,10 @@
   .assistant-user-message { max-width: 88%; }
   .assistant-result-earlier { padding: 14px; }
 }
+
+/* Contacts shown while Scout is still searching. */
+.assistant-found { padding: 14px 16px; border-radius: 8px; background: var(--background); color: var(--ink); }
+.assistant-found-heading { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; color: #4e651f; }
+.assistant-found ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.assistant-found li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .assistant-found li { flex-direction: column; gap: 4px; } }

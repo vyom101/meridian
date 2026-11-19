@@ -1,3 +1,4 @@
+import { foundContacts, type ScoutProgress } from "./found";
 import { isDeepStrictEqual } from "node:util";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
@@ -56,7 +57,7 @@ const ScoutState = Annotation.Root({
 });
 type ScoutStateValue = typeof ScoutState.State;
 
-export function createScoutService({ store, model, discovery, onProgress }: { store: ScoutStore; model: ScoutModel; discovery: ScoutDiscovery; onProgress?: (message: string) => void }) {
+export function createScoutService({ store, model, discovery, onProgress }: { store: ScoutStore; model: ScoutModel; discovery: ScoutDiscovery; onProgress?: ScoutProgress }) {
   // Model arguments can never replace identity, filters, or a tool's result.
   async function invoke<T>(name: ScoutToolName, args: unknown, execute: () => Promise<T>): Promise<T> {
     const expected = scoutToolSchemas[name].parse(args);
@@ -81,7 +82,7 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
     if ((name === "search_external_companies_and_jobs" || name === "enrich_person_contact") && Array.isArray(result)) onProgress?.(`Read ${result.length} public source page${result.length === 1 ? "" : "s"}; checking requested criteria.`);
     if (name === "upsert_to_datalake") {
       const batch = expected as ScoutDiscoveryBatch;
-      onProgress?.(`Saved ${batch.companies.length} compan${batch.companies.length === 1 ? "y" : "ies"} and ${batch.contacts.length} contact${batch.contacts.length === 1 ? "" : "s"} with verified evidence to the data lake.`);
+      onProgress?.(`Saved ${batch.companies.length} compan${batch.companies.length === 1 ? "y" : "ies"} and ${batch.contacts.length} contact${batch.contacts.length === 1 ? "" : "s"} with verified evidence to the data lake.`, foundContacts(batch));
     }
     return result;
   }

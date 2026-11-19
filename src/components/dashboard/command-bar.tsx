@@ -75,7 +75,8 @@ function ResumePreview({ resume, actorName, mode, onDownload, reused = false, do
   );
 }
 
-type ChatTurn = { id: number; text: string; result?: DashboardCommandResult };
+type FoundContact = { name: string; title: string; company: string; href: string };
+type ChatTurn = { id: number; text: string; result?: DashboardCommandResult; found?: FoundContact[] };
 const maxTurns = 8;
 
 type AnswerProps = {
@@ -191,7 +192,11 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
         body: JSON.stringify({ role, text, ...(jobId ? { jobId } : {}), ...(forceNewCv ? { forceNewCv: true } : {}), ...(conversationRef.current.length ? { history: conversationRef.current } : {}) }),
       });
       const answer = await readDashboardCommandStream(response, (event) => {
-        if (mounted.current && request.current === controller && event.type === "status") setStatus(event.message);
+        if (!mounted.current || request.current !== controller || event.type !== "status") return;
+        setStatus(event.message);
+        // Contacts appear as soon as each is verified and saved, before the whole search finishes.
+        if (event.found?.length) setTurns((current) => current.map((turn) => turn.id !== turnId ? turn : { ...turn,
+          found: [...new Map([...(turn.found ?? []), ...event.found!].map((row) => [`${row.name}|${row.company}`.toLowerCase(), row])).values()].slice(0, 30) }));
       }, { signal: controller.signal });
       if (!mounted.current || request.current !== controller || controller.signal.aborted) return;
       setTurns((current) => current.map((turn) => turn.id === turnId ? { ...turn, result: answer } : turn));
@@ -300,6 +305,13 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
         const latest = index === turns.length - 1;
         return <li key={turn.id} ref={latest ? latestTurn : undefined} className="assistant-turn">
           <p className="assistant-user-message"><span className="sr-only">You: </span>{turn.text}</p>
+          {!turn.result && turn.found && turn.found.length > 0 && <section className="assistant-found" aria-label="Contacts found so far">
+            <p className="assistant-found-heading"><LoaderCircle size={14} className="command-spinner" aria-hidden="true" />Found so far · still searching</p>
+            <ul>{turn.found.map((contact) => { const href = getSafeResultHref(contact.href, mode); return <li key={`${contact.name}|${contact.company}`}>
+              <span><strong>{contact.name}</strong> · {contact.title} at {contact.company}</span>
+              {href && <a className="assistant-link" href={href} target={href.startsWith("mailto:") ? undefined : "_blank"} rel="noopener noreferrer">{href.startsWith("mailto:") ? "Email" : "LinkedIn"}<ArrowUpRight size={14} aria-hidden="true" /></a>}
+            </li>; })}</ul>
+          </section>}
           {turn.result && <AssistantAnswer result={turn.result} role={role} actorName={actorName} pending={pending} latest={latest} downloading={downloadingPdf} headingId={`${id}-answer-${turn.id}`}
             onAsk={(text, jobId) => { void submit(text, jobId); }}
             onDownload={(resume) => { void downloadResume(resume); }}
