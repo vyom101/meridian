@@ -206,9 +206,8 @@ export function createCombinedScoutService(dependencies: Dependencies) {
       })
       .addNode("parse_combined_criteria", async ({ actor }) => ({ plan: bindIntent(await model.parseCombinedIntent(query, { role: actor.role, collegeName: actor.collegeName }), query, actor) }))
       .addNode("query_lake_first", async ({ plan }) => {
-        const initialCards = await readLake(plan.company_filters);
-        if (plan.alumni_filters) await readLake(plan.alumni_filters);
-        return { initialCards, initialJobs: await readJobs(plan) };
+        const [initialCards, , initialJobs] = await Promise.all([readLake(plan.company_filters), plan.alumni_filters ? readLake(plan.alumni_filters) : null, readJobs(plan)]);
+        return { initialCards, initialJobs };
       })
       .addNode("discover_jobs", async ({ plan, initialCards, initialJobs }) => {
         if (classify(plan, initialCards, initialJobs).jobs.length >= 5) return {};
@@ -243,11 +242,9 @@ export function createCombinedScoutService(dependencies: Dependencies) {
           .map((job) => [plain(job.companyName), job.companyName])).values()]
           .filter((name) => !known.some((card) => matchesCompanyName(card.company_name, name) && card.contact_id && card.action))
           .slice(0, 2);
-        for (const name of employers) {
-          dependencies.onProgress?.(`Looking up ${name}: size, startup status and who to contact.`);
-          await discover({ ...plan.company_filters, company_name: name, headcount_range: null, work_policy: null, industry: null }, 1,
-            [`"${name}"`, city, plan.startup_only ? "startup" : null, "employees founder HR recruiter"].filter(Boolean).join(" "));
-        }
+        if (employers.length) dependencies.onProgress?.(`Looking up ${employers.join(" and ")}: size, startup status and who to contact.`);
+        await Promise.all(employers.map((name) => discover({ ...plan.company_filters, company_name: name, headcount_range: null, work_policy: null, industry: null }, 1,
+          [`"${name}"`, city, plan.startup_only ? "startup" : null, "employees founder HR recruiter"].filter(Boolean).join(" "))));
         return {};
       })
       .addNode("resolve_named_contacts", async ({ plan }) => {

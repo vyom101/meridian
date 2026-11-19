@@ -79,7 +79,7 @@ describe("account sign-in and logout routes", () => {
     const sessionCookie = response.headers.getSetCookie().find((cookie) => cookie.startsWith(`${DASHBOARD_SESSION_COOKIE}=`))!;
     const session = await verifyDashboardSession(sessionCookie.split(";")[0].split("=")[1], config.sessionSecret);
     expect((await store.readAccount(session!)).role).toBe("student");
-    expect(sessionCookie).toContain("Max-Age=28800");
+    expect(sessionCookie).toContain("Max-Age=2592000");
   });
 
   it("requires a same-origin POST before revoking the cookie's account sessions", async () => {

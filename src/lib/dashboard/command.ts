@@ -253,20 +253,30 @@ export function createDashboardCommandService(dependencies: CommandDependencies)
         type Found = Awaited<ReturnType<NonNullable<CommandDependencies["searchJobs"]>>>["jobs"][number];
         const found = new Map<string, Found>(), errors = new Set<string>(), searched: string[] = [];
         // 2. Fetch: each search saves new provider listings before they are read back.
-        const run = async (value: string, location: string | null) => {
+        const search = async (value: string, location: string | null) => {
           const query = providerQuery(value, plan.level);
           searched.push(`“${query}”${location ? ` in ${location}` : ""}`);
-          status(`Searching job providers for “${query}”${location ? ` in ${location}` : ""}.`);
-          try {
-            const result = await dependencies.searchJobs!(snapshot.viewer.id, { query, ...(location ? { location } : {}) });
-            for (const job of result.jobs) if (!found.has(job.id)) found.set(job.id, job);
-            for (const error of result.errors) errors.add(error);
-          } catch (error) {
-            if (!(error instanceof JobsError) || plan.queries.length === 1 && !found.size) throw error;
-            errors.add(error.message);
-          }
+          try { return { result: await dependencies.searchJobs!(snapshot.viewer.id, { query, ...(location ? { location } : {}) }) }; }
+          catch (error) { return { error }; }
         };
-        for (const value of plan.queries) await run(value, plan.location);
+        // Results are merged in plan order (most specific first), whatever order they arrive in.
+        const merge = (outcomes: Awaited<ReturnType<typeof search>>[]) => {
+          for (const outcome of outcomes) {
+            if ("error" in outcome) {
+              if (!(outcome.error instanceof JobsError)) throw outcome.error;
+              if (plan.queries.length > 1 || found.size) errors.add(outcome.error.message);
+              continue;
+            }
+            for (const job of outcome.result.jobs) if (!found.has(job.id)) found.set(job.id, job);
+            for (const error of outcome.result.errors) errors.add(error);
+          }
+          // As before: a lone search that fails with nothing found is an error; otherwise failures become notes.
+          const failure = outcomes.find((outcome) => "error" in outcome);
+          if (failure && "error" in failure && plan.queries.length === 1 && !found.size) throw failure.error;
+        };
+        const run = async (value: string, location: string | null) => merge([await search(value, location)]);
+        status(`Searching job providers for ${plan.queries.map((value) => `“${providerQuery(value, plan.level)}”`).join(", ")}${plan.location ? ` in ${plan.location}` : ""}.`);
+        merge(await Promise.all(plan.queries.map((value) => search(value, plan.location))));
         // 3. Filter gently and 4. rank against what the student actually asked for.
         // The request decides city and work style (the plan already used saved ones to fill gaps);
         // saved dealbreakers and target roles still apply.

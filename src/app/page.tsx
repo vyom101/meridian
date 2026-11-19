@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUpRight, GitBranch } from "lucide-react";
 import { Brand } from "@/components/brand";
+import { redirect } from "next/navigation";
+import { readCurrentAccount } from "@/lib/auth/server";
 import styles from "./landing.module.css";
 
 export const metadata: Metadata = {
@@ -15,7 +17,11 @@ const workspaces = [
   { title: "WE’RE HIRING.", action: "Sign in with your invitation", description: "Review applicants to your own roles through their skills and projects, alongside your campus relationships." },
 ];
 
-export default function Home() {
+export default async function Home() {
+  // Signed in: the logo and home address open your own workspace instead of the public page.
+  let account = null;
+  try { account = await readCurrentAccount(); } catch { /* An expired or unreadable session shows the public page. */ }
+  if (account) redirect(account.profileComplete ? "/dashboard/" + account.role : "/onboarding");
   return <div className={styles.page}>
     <header className={`${styles.container} ${styles.header}`}><Link href="/" className={styles.homeLink} aria-label="Placement home"><Brand /></Link><nav className={styles.navigation} aria-label="Main navigation"><a href="#workspaces">For students</a><a href="#workspaces">For placement teams</a><a href="#workspaces">For companies</a></nav><Link href="/signin" className={styles.navAction}>Sign in<ArrowUpRight aria-hidden="true" /></Link></header>
     <main id="main">

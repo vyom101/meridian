@@ -53,7 +53,13 @@ export function createDashboardStore(db: Database) {
     )));
     const managedCompanyPosting = role === "company" ? exists(db.select({ id: jobSources.id }).from(jobSources).where(and(eq(jobSources.jobId, jobs.id), eq(jobSources.provider, "company"), eq(jobSources.board, companyId!)))) : sql<boolean>`false`;
     const jobScope = and(role === "company" ? eq(jobs.companyId, companyId!) : undefined, companyJobAllowed, or(openPublicPosting, relatedApplication, managedCampus, managedCompanyPosting));
-    const [studentRows, applicationRows, jobRows, companyRows, contactRows, outreachRows, tpoRows, notifications] = await Promise.all([
+    // Deadlines and preferences don't depend on the main rows, so they load in the same round trip.
+    const scheduleRows = role === "student" ? db.select({ applicationId: applicationWorkspaces.applicationId, deadlineAt: applicationWorkspaces.deadlineAt, interviewAt: applicationWorkspaces.interviewAt })
+      .from(applicationWorkspaces).innerJoin(applications, eq(applications.id, applicationWorkspaces.applicationId))
+      .where(and(eq(applications.studentId, actor.id), or(isNotNull(applicationWorkspaces.deadlineAt), isNotNull(applicationWorkspaces.interviewAt)))) : Promise.resolve([]);
+    // Preferences are optional: a missing table or row must never block the dashboard.
+    const savedPreferences = role === "student" ? createPreferencesStore(db).read(actor.id).catch(() => undefined) : Promise.resolve(undefined);
+    const [studentRows, applicationRows, jobRows, companyRows, contactRows, outreachRows, tpoRows, notifications, scheduled, preferences] = await Promise.all([
       db.select({ id: users.id, role: users.role, fullName: users.fullName, collegeName: users.collegeName, email: sql<string>`''`, graduationYear: users.graduationYear, cgpa: users.cgpa, githubUsername: users.githubUsername,
         staticProfileJson: role === "student" ? users.staticProfileJson : sql<schema.StaticProfile>`jsonb_build_object('skills', coalesce(${users.staticProfileJson}->'skills', '[]'::jsonb))`,
         githubCachedReposJson: role==="student"?users.githubCachedReposJson:repositorySummaryProjection(users.githubCachedReposJson),
@@ -72,6 +78,7 @@ export function createDashboardStore(db: Database) {
       role === "student" ? Promise.resolve([]) : db.select({ id: collegeCompanyOutreach.id, collegeName: collegeCompanyOutreach.collegeName, companyId: collegeCompanyOutreach.companyId, primaryContactId: collegeCompanyOutreach.primaryContactId, tpoStage: collegeCompanyOutreach.tpoStage, notes: collegeCompanyOutreach.notes }).from(collegeCompanyOutreach).where(outreachScope).orderBy(asc(collegeCompanyOutreach.id)),
       role === "company" ? db.select({ id: users.id, role: users.role, fullName: users.fullName, collegeName: users.collegeName, email: sql<string>`''` }).from(users).where(and(eq(users.role, "tpo"), exists(db.select({ id: collegeCompanyOutreach.id }).from(collegeCompanyOutreach).where(and(eq(collegeCompanyOutreach.collegeName, users.collegeName), eq(collegeCompanyOutreach.companyId, companyId!)))))) : Promise.resolve([]),
       role === "student" ? db.select({ id: gmailReceipts.messageId, notification: gmailReceipts.notification, createdAt: gmailReceipts.createdAt }).from(gmailReceipts).where(and(eq(gmailReceipts.studentId, actor.id), isNotNull(gmailReceipts.notification))).orderBy(desc(gmailReceipts.createdAt)).limit(20) : Promise.resolve([]),
+      scheduleRows, savedPreferences,
     ]);
     // Sources are read only for authorized jobs, without multiplying one posting by its aliases.
     const sources = jobRows.length ? await db.select().from(jobSources).where(and(
@@ -103,14 +110,9 @@ export function createDashboardStore(db: Database) {
       snapshot.jobs = rankJobs(snapshot.jobs, { graduationYear: saved?.graduationYear ?? null, profile: profile.success ? profile.data : null, repositories }, { level: "all", showIneligible: true });
     }
     // The student's own saved deadlines and interview times feed the daily brief.
-    const schedule: StudentSchedule[] = role === "student" && applicationRows.length ? (await db.select({ applicationId: applicationWorkspaces.applicationId, deadlineAt: applicationWorkspaces.deadlineAt, interviewAt: applicationWorkspaces.interviewAt })
-      .from(applicationWorkspaces).innerJoin(applications, eq(applications.id, applicationWorkspaces.applicationId))
-      .where(and(eq(applications.studentId, actor.id), or(isNotNull(applicationWorkspaces.deadlineAt), isNotNull(applicationWorkspaces.interviewAt)))))
-      .map((row) => ({ applicationId: row.applicationId, deadlineAt: row.deadlineAt?.toISOString() ?? null, interviewAt: row.interviewAt?.toISOString() ?? null })) : [];
-    if (role === "student") {
-      // Preferences are optional: a missing table or row must never block the dashboard.
-      try { snapshot.preferences = await createPreferencesStore(db).read(actor.id); } catch { snapshot.preferences = undefined; }
-    }
+    const schedule: StudentSchedule[] = scheduled
+      .map((row) => ({ applicationId: row.applicationId, deadlineAt: row.deadlineAt?.toISOString() ?? null, interviewAt: row.interviewAt?.toISOString() ?? null }));
+    if (role === "student") snapshot.preferences = preferences;
     snapshot.digest = buildDashboardDigest(snapshot, schedule);
     // Any successful reload can reflect access or drive criteria absent from the displayed rows.
     snapshot.revision = randomUUID();

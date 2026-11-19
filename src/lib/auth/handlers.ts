@@ -2,7 +2,7 @@ import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "../../db/client";
 import { DashboardError } from "../dashboard/read-model";
-import { DASHBOARD_SESSION_COOKIE, signDashboardSession, verifyDashboardSession } from "../dashboard/session";
+import { DASHBOARD_SESSION_COOKIE, DASHBOARD_SESSION_MAX_AGE_SECONDS, signDashboardSession, verifyDashboardSession } from "../dashboard/session";
 import { assertSameOrigin, readAuthConfig, type AuthConfig } from "./config";
 import { beginGoogleSignIn, exchangeGoogleCode, GOOGLE_ATTEMPT_COOKIE, GOOGLE_ATTEMPT_MAX_AGE, readGoogleAttempt, verifyGoogleIdToken } from "./google";
 import { createAccountStore } from "./store";
@@ -80,7 +80,7 @@ export function createAuthHandlers(dependencies: Dependencies = {}) {
         const session = await signDashboardSession(result.session, config.sessionSecret);
         const response = redirect(result.account.profileComplete ? `/dashboard/${result.account.role}` : "/onboarding", config);
         response.cookies.set(GOOGLE_ATTEMPT_COOKIE, "", { ...cookieOptions(config), path: "/api/auth", maxAge: 0 });
-        response.cookies.set(DASHBOARD_SESSION_COOKIE, session, { ...cookieOptions(config), path: "/", maxAge: 8 * 60 * 60 });
+        response.cookies.set(DASHBOARD_SESSION_COOKIE, session, { ...cookieOptions(config), path: "/", maxAge: DASHBOARD_SESSION_MAX_AGE_SECONDS });
         return response;
       } catch (error) { return failedSignIn(error, config); }
     },

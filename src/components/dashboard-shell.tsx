@@ -15,7 +15,11 @@ import { Avatar } from "@/components/dashboard/shared";
 import { ApplicationWorkspace } from "@/components/workspace/application-workspace";
 import { GmailConnectionPanel } from "@/components/workspace/gmail-connection-panel";
 import { BrowserCapturePanel } from "@/components/workspace/browser-capture-panel";
-import type { DashboardApplication, DashboardRole, DashboardSnapshot } from "@/lib/dashboard/types";
+import type { DashboardApplication, DashboardCommandResult, DashboardRole, DashboardSnapshot } from "@/lib/dashboard/types";
+
+/** Read-only answers leave saved records unchanged, so the page needn't reload everything after them. */
+export const changesSavedRecords = (result: DashboardCommandResult) =>
+  !!result.proposal || !["summary", "applications", "contacts", "candidates", "outreach", "help"].includes(result.kind);
 
 const workspaces = {
   student: { label: "Student workspace", shortLabel: "Student", icon: GraduationCap, nav: [{ title: "Overview", id: "overview", icon: LayoutDashboard }, { title: "Applications", id: "applications", icon: BriefcaseBusiness }, { title: "Explore opportunities", id: "opportunities", icon: ScanSearch }, { title: "Resume studio", id: "profile", icon: GraduationCap }, { title: "My network", id: "connections", icon: Network }], prompts: ["Show my application stages", "Find hybrid startups in Mumbai", "Find senior alumni from my college"] },
@@ -104,7 +108,7 @@ export function DashboardShell({ snapshot, application }: { snapshot: DashboardS
       </header>
       <div className="workspace-nav"><nav aria-label="Workspace sections">{navigationLinks}</nav><button type="button" onClick={() => ask("What can I ask you to help with?")}><CircleHelp aria-hidden="true" />Workspace help</button></div>
       <main className="dashboard-content" id="main">
-        <div id="placement-assistant"><CommandBar ref={assistant} role={snapshot.role} mode={snapshot.mode} actorName={snapshot.viewer.fullName} prompts={[...workspace.prompts]} onResult={() => { if (snapshot.mode === "live") { setCommandRevision((value) => value + 1); router.refresh(); } }} /></div>
+        <div id="placement-assistant"><CommandBar ref={assistant} role={snapshot.role} mode={snapshot.mode} actorName={snapshot.viewer.fullName} prompts={[...workspace.prompts]} onResult={(result) => { if (snapshot.mode === "live" && changesSavedRecords(result)) { setCommandRevision((value) => value + 1); router.refresh(); } }} /></div>
         {!application && <DailyBrief digest={snapshot.digest} mode={snapshot.mode} onAsk={ask} />}
         {application ? <ApplicationWorkspace key={application.id} application={application} onAsk={ask} refreshToken={commandRevision} /> : snapshot.role === "student" ? <StudentView snapshot={snapshot} onAsk={ask} /> : snapshot.role === "tpo" ? <TpoView snapshot={snapshot} onAsk={ask} /> : <CompanyView snapshot={snapshot} onAsk={ask} />}
         {snapshot.mode === "live" && snapshot.role === "student" && !application && <><GmailConnectionPanel applications={snapshot.applications}/><BrowserCapturePanel /></>}
