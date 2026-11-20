@@ -62,3 +62,17 @@ it("looks for a named company's own site first, and its people on LinkedIn", () 
   expect(companyFirstQuery({ ...filters, is_alumni: true })).toBeNull();
   expect(linkedinPeopleQuery("Example Labs", filters)).toBe('site:linkedin.com/in "Example Labs" (recruiter OR HR OR "talent acquisition")');
 });
+
+import { matchingFoundContacts } from "../src/lib/agents/scout/found";
+it("lists found-so-far alumni only when they match what was asked", () => {
+  const evidence = [{ source_url: "https://example.com/team", quote: "Example" }];
+  const company = (name: string, domain: string, tags: string[]) => ({ name, domain, headcount_range: "200+", hq_location: null, work_policy: null, industry_tags: tags, evidence });
+  const person = (name: string, domain: string, college: string) => ({ company_domain: domain, full_name: name, job_title: "Analyst", seniority_level: "ic", email: null, linkedin_url: `https://www.linkedin.com/in/${name.toLowerCase().replace(" ", "-")}`, location: "Mumbai", is_alumni: true, alumni_college_name: college, alumni_graduation_year: null, evidence });
+  const batch = {
+    companies: [company("Example Bank", "examplebank.test", ["Banking"]), company("Example Software", "examplesoft.test", ["SaaS"])],
+    contacts: [person("Asha Rao", "examplebank.test", "Example College"), person("Ravi Nair", "examplesoft.test", "Example College"), person("Meera Shah", "examplebank.test", "Other College"), person("Kabir Das", "unknown.test", "Example College")],
+  } as never;
+  const filters = { is_alumni: true, college_name: "Example College", seniority_level: null, person_location: null, company_name: null, industry: "Banking" };
+  expect(matchingFoundContacts(batch, filters).map((found) => found.name)).toEqual(["Asha Rao"]);
+  expect(matchingFoundContacts(batch, { ...filters, industry: null }).map((found) => found.name)).toEqual(["Asha Rao", "Ravi Nair", "Kabir Das"]);
+});

@@ -99,6 +99,8 @@ export function DashboardShell({ snapshot, application }: { snapshot: DashboardS
       <div className="sidebar-bottom">
         <button type="button" className="sidebar-help" onClick={() => { setMenuOpen(false); ask("What can I ask you to help with?"); }}><CircleHelp aria-hidden="true" /> Help with this workspace<ArrowUpRight aria-hidden="true" /></button>
         <div className="sidebar-person"><Avatar name={snapshot.viewer.fullName} small /><div><strong>{snapshot.viewer.fullName}</strong><span>{snapshot.viewer.collegeName}</span></div></div>
+        {/* On a phone the account links live here, away from the crowded top bar. */}
+        {snapshot.mode === "live" && <div className="sidebar-account">{snapshot.role === "student" && <Link href="/onboarding">Edit profile</Link>}<form action="/api/auth/logout" method="post"><button type="submit">Sign out</button></form></div>}
       </div>
     </aside>
     <div className="dashboard-body" inert={menuOpen}>

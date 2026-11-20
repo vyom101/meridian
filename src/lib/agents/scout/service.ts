@@ -1,4 +1,4 @@
-import { foundContacts, type ScoutProgress } from "./found";
+import { foundContacts, matchingFoundContacts, type FoundContact, type ScoutProgress } from "./found";
 import { isDeepStrictEqual } from "node:util";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
@@ -87,7 +87,7 @@ export function companyFirstQuery(filters: Pick<ScoutFilters, "company_name" | "
 
 export function createScoutService({ store, model, discovery, onProgress }: { store: ScoutStore; model: ScoutModel; discovery: ScoutDiscovery; onProgress?: ScoutProgress }) {
   // Model arguments can never replace identity, filters, or a tool's result.
-  async function invoke<T>(name: ScoutToolName, args: unknown, execute: () => Promise<T>): Promise<T> {
+  async function invoke<T>(name: ScoutToolName, args: unknown, execute: () => Promise<T>, found?: FoundContact[]): Promise<T> {
     const expected = scoutToolSchemas[name].parse(args);
     let called = false;
     let completed = false;
@@ -110,7 +110,7 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
     if ((name === "search_external_companies_and_jobs" || name === "enrich_person_contact") && Array.isArray(result)) onProgress?.(`Read ${result.length} public source page${result.length === 1 ? "" : "s"}; checking requested criteria.`);
     if (name === "upsert_to_datalake") {
       const batch = expected as ScoutDiscoveryBatch;
-      onProgress?.(`Saved ${batch.companies.length} compan${batch.companies.length === 1 ? "y" : "ies"} and ${batch.contacts.length} contact${batch.contacts.length === 1 ? "" : "s"} with verified evidence to the data lake.`, foundContacts(batch));
+      onProgress?.(`Saved ${batch.companies.length} compan${batch.companies.length === 1 ? "y" : "ies"} and ${batch.contacts.length} contact${batch.contacts.length === 1 ? "" : "s"} with verified evidence to the data lake.`, found ?? foundContacts(batch));
     }
     return result;
   }
@@ -144,7 +144,7 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
     await invoke("upsert_to_datalake", batch, async () => {
       try { await store.upsertDiscoveries(state.userId, state.query, batch); }
       catch { throw new ScoutError("SCOUT_WRITE_FAILED", "Discovered records could not be saved. No unsaved search result was returned."); }
-    });
+    }, matchingFoundContacts(batch, state.filters));
     const discovered = new Map(state.discovered);
     for (const company of batch.companies) discovered.set(company.domain, company.name);
     return { savedCompanies, savedContacts, discovered };
@@ -249,13 +249,41 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
       for (const card of internal) if (card.company_domain) discovered.set(canonicalCompanyDomain(card.company_domain), card.company_name);
       return { discovered, enrichmentTargets: stopReview ? [] : [...discovered.entries()].slice(0, Math.max(0, maxExternalCalls - 1)), enrichmentIndex: 0 };
     })
-    .addNode("enrich_contact", async (state) => {
-      const [domain, name] = state.enrichmentTargets[state.enrichmentIndex];
+    .addNode("enrich_contacts", async (state) => {
+      // Companies are checked a few at a time: each check is one people search plus one model
+      // review, and the review is the slow part. Saves stay one at a time so record limits hold.
       const filters = state.filters;
-      const args = { company_domain: domain, role_filter: filters.seniority_level, college_filter: filters.college_name };
-      const query = linkedinPeopleQuery(name, filters);
-      const sources = await invoke("enrich_person_contact", args, () => search(state, query));
-      return { sources, publicSources: sources, externalCalls: state.externalCalls + 1 };
+      const targets = state.enrichmentTargets.slice(0, Math.max(0, state.maxExternalCalls - state.externalCalls));
+      let saved = { savedCompanies: state.savedCompanies, savedContacts: state.savedContacts, discovered: state.discovered };
+      let writes: Promise<unknown> = Promise.resolve();
+      let stop = false, next = 0, lastSources: ScoutSource[] = [];
+      const publicSources: ScoutSource[] = [], leads: UnverifiedScoutLead[][] = [];
+      async function check(index: number) {
+        const [domain, name] = targets[index];
+        const args = { company_domain: domain, role_filter: filters.seniority_level, college_filter: filters.college_name };
+        const sources = await invoke("enrich_person_contact", args, () => search({ ...state, externalCalls: state.externalCalls + index }, linkedinPeopleQuery(name, filters)));
+        publicSources.push(...sources);
+        if (!sources.length || stop) return;
+        lastSources = sources;
+        const merged = new Map<string, ScoutSource>();
+        // This step's people results come first so the evidence limit below never drops them.
+        for (const source of [...sources, ...state.firstSources]) {
+          const previous = merged.get(source.url);
+          merged.set(source.url, previous ? { ...source, content: `${previous.content}\n${source.content}`.slice(0, 25_000) } : source);
+        }
+        const evidence = [...merged.values()].slice(0, 10);
+        const review = await reviewPublicDiscovery(() => model.extractDiscoveries(state.query, evidence), evidence);
+        if (review.unverifiedLeads?.length) leads.push(review.unverifiedLeads);
+        if (review.stopReview) stop = true;
+        const write = writes.then(async () => { saved = { ...saved, ...(await writeBatch({ ...state, ...saved, batch: review.batch })) }; });
+        writes = write.catch(() => undefined);
+        await write;
+      }
+      async function worker() { while (!stop && next < targets.length) await check(next++); }
+      await Promise.all(Array.from({ length: Math.min(3, targets.length) }, worker));
+      await writes;
+      return { ...saved, sources: lastSources, publicSources, externalCalls: state.externalCalls + next, enrichmentIndex: next,
+        unverifiedLeads: leads.reduce((all, item) => mergeUnverifiedLeads(all, item), [] as UnverifiedScoutLead[]), ...(stop ? { stopReview: true } : {}) };
     })
     .addNode("validate_enrichment", async ({ query, firstSources, sources, alumniCandidates, alumniIndex }) => {
       const merged = new Map<string, ScoutSource>();
@@ -285,7 +313,6 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
       return { ...reviewed, unverifiedLeads: mergeUnverifiedLeads(employerReview.unverifiedLeads, reviewed.unverifiedLeads) };
     })
     .addNode("write_enrichment", writeBatch)
-    .addNode("advance_enrichment", ({ enrichmentIndex }) => ({ enrichmentIndex: enrichmentIndex + 1 }))
     .addNode("final_read", async ({ filters }) => ({ cards: await queryLake(filters) }))
     .addNode("respond_external", ({ filters, cards, internal, discovered, enrichmentTargets, alumniLimited, unverifiedLeads, publicSources, stopReview }) => {
       const covered = new Set(cards.flatMap((card) => [...(card.company_provenance ?? []), ...(card.contact_provenance ?? [])].map((proof) => proof.source_url)));
@@ -307,11 +334,10 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
     .addConditionalEdges("advance_alumni", ({ alumniIndex, alumniCandidates }) => alumniIndex < alumniCandidates.length ? "resolve_alumni_employer" : "final_read")
     .addEdge("validate_discovery", "write_discovery")
     .addEdge("write_discovery", "prepare_enrichment")
-    .addConditionalEdges("prepare_enrichment", ({ enrichmentTargets }) => enrichmentTargets.length ? "enrich_contact" : "final_read")
-    .addConditionalEdges("enrich_contact", ({ sources }) => sources.length ? "validate_enrichment" : "advance_enrichment")
+    .addConditionalEdges("prepare_enrichment", ({ enrichmentTargets }) => enrichmentTargets.length ? "enrich_contacts" : "final_read")
+    .addEdge("enrich_contacts", "final_read")
     .addEdge("validate_enrichment", "write_enrichment")
-    .addConditionalEdges("write_enrichment", ({ filters, stopReview }) => stopReview ? "final_read" : filters.is_alumni && filters.college_name && model.extractAlumniCandidates ? "advance_alumni" : "advance_enrichment")
-    .addConditionalEdges("advance_enrichment", ({ enrichmentIndex, enrichmentTargets }) => enrichmentIndex < enrichmentTargets.length ? "enrich_contact" : "final_read")
+    .addConditionalEdges("write_enrichment", ({ filters, stopReview }) => stopReview ? "final_read" : filters.is_alumni && filters.college_name && model.extractAlumniCandidates ? "advance_alumni" : "final_read")
     .addEdge("final_read", "respond_external")
     .addEdge("respond_external", END)
     .compile();
