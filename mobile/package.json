@@ -1,0 +1,21 @@
+{
+  "name": "placement-android",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "sync": "npm run build && cap sync android",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "npm run build && node scripts/check-browser.mjs",
+    "test:browser:public": "npm run build && node scripts/check-browser.mjs --public"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.0",
+    "@capacitor/core": "8.6.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0",
+    "esbuild": "0.28.2"
+  }
+}

@@ -13,6 +13,8 @@ Placement is a single Next.js application with separate **Student**, **Placement
 ## Contents
 
 - [Features](#features)
+- [The assistant](#the-assistant)
+- [Phone layout and Android app](#phone-layout-and-android-app)
 - [Architecture](#architecture)
 - [Technology stack](#technology-stack)
 - [Run locally](#run-locally)
@@ -43,10 +45,13 @@ Placement is a single Next.js application with separate **Student**, **Placement
 - Filter jobs by role, location, work policy and saved profile evidence.
 - Track applications as **Saved**, **Applied**, **OA received**, **Interview scheduled**, **Offer received** or **Rejected**.
 - Keep private notes, deadlines, contacts, stage history and a frozen job-description snapshot for each application.
-- Generate a tailored ATS-style CV from the student's own saved profile and public GitHub evidence.
+- Save job preferences in plain words ("only remote or Bengaluru, no sales"). Cities, work style and dealbreakers shape the openings list, saved-job answers and the morning matches; roles that cross a dealbreaker are set aside with the reason shown.
+- See **Today's brief** at the top of the dashboard: strong fits, upcoming stages and emails that need a decision, from the student's own saved records.
+- Generate a tailored ATS-style CV from the student's own saved profile and public GitHub evidence. GitHub is optional: students without an account, or whose username isn't found, still get a CV built from their profile alone.
 - Review and edit resume drafts, maintain versions, export selectable-text PDFs and record which version was submitted.
-- Discover alumni by college, company, location or seniority, with published contact links and source evidence.
-- Optionally connect Gmail for recruitment-event tracking or pair the browser extension to review and capture an application.
+- Discover alumni by college, company, employer type (for example banks, startups or fintech), location or seniority, with published contact links and source evidence.
+- Find who to contact at a company or startup: published work emails first, otherwise individual LinkedIn profiles.
+- Optionally connect Gmail for recruitment-event tracking, ask the AI to review flagged emails, or pair the browser extension to review and capture an application.
 - Choose whether to share placement progress with the assigned college.
 
 ### Placement officer workspace
@@ -70,6 +75,30 @@ Placement is a single Next.js application with separate **Student**, **Placement
 - Prepare supported relationship updates through the same reviewed assistant flow.
 
 Company access does not expose a student's private saved shortlist, inbox, application notes or private CV payload. Creating an outreach record does not send an email, and opening an employer application link does not submit an application.
+
+## The assistant
+
+Every dashboard has the same text and voice assistant at the top of the Overview.
+
+- **A chat, not one-off commands.** Each question and answer stays in a thread of up to eight turns. Follow-ups such as "only hybrid", "Pune?", "more at that company" or "the second one" refine the previous answer. Earlier answers fold into "Show N results", and **New chat** starts over.
+- **Live progress.** Answers stream over Server-Sent Events. While Scout searches, status lines show what it is checking, and a **Found so far** list shows each contact as soon as it is verified and saved. Only people who match the request (college, employer, sector, seniority and city) appear there; the final answer follows the same rules.
+- **Fast paths.** Questions about saved records (stages, saved jobs, contacts) are answered from the dashboard's own data without a model call where possible. Job searches run their planned queries in parallel. A malformed model answer is retried once before an error is shown.
+- **Only real changes refresh the page.** Read-only answers leave the dashboard as it is; answers that save records refresh the affected sections.
+
+Answers that change records (campus drives, relationships) are shown as a proposal to review and confirm first. See [The AI workflows](#ai-workflows-and-token-efficiency) for the provider routing.
+
+## Phone layout and Android app
+
+The dashboards are built for phones as well as desktops. Below 850px wide:
+
+- A bottom tab bar holds the role's first three sections (for a student: **Overview**, **Applications**, **Explore**) plus **Ask AI**. Each tab shows only its own sections instead of one long page; the remaining sections (for example **Resume studio** and **My network**) open from the ☰ menu. Links inside a section, such as "Explore roles" or "Review student progress", switch to the matching tab, and a reload reopens the same tab.
+- **Ask AI** and any button that sends a question return to the Overview tab with the assistant in view.
+- **Edit profile** and **Sign out** live in the ☰ menu on phones, away from the logo. Buttons and links are at least 44px tall, and text inputs use 16px text so phones don't zoom in.
+- Wider screens are unchanged: every section shows on one page with the side navigation.
+
+Sign-ins last 30 days, so the installed app doesn't ask again after it is closed. Opening the home page or the logo while signed in goes straight to the account's dashboard (or onboarding if it isn't finished).
+
+The [`mobile/`](mobile) folder contains the Android app: a small Capacitor 8 project that opens the hosted site in a Trusted Web Activity, so Google sign-in, Gmail consent and cookies stay in the browser rather than an embedded WebView. Package ID `com.jasondsouza.placement`; current build 1.2.0. Chrome hides its address bar only after the site's [Digital Asset Links file](public/.well-known/assetlinks.json) matches the app's signing certificate. See [mobile/README.md](mobile/README.md) for building, signing and device testing. The signing key and its password stay in ignored local files and are never committed.
 
 ## Architecture
 
@@ -95,12 +124,12 @@ The server establishes identity and permissions before any model or tool runs. M
 
 | Area | Implementation |
 | --- | --- |
-| Application | Next.js 16.4.2 App Router, React 19.3.1, TypeScript 6 |
+| Application | Next.js 16.4.6 App Router, React 19.3.1, TypeScript 6.0 |
 | UI | Tailwind CSS 4, shadcn/ui conventions, Radix Slot, Lucide icons |
 | Database | PostgreSQL, pgvector, Drizzle ORM and versioned SQL migrations |
 | Agent orchestration | LangChain and LangGraph |
 | Chat and structured generation | Configurable DeepSeek, Groq and explicit OpenAI adapters |
-| Public discovery | DeepSeek Search/Fetch; explicit Serper or Firecrawl alternatives |
+| Public discovery | Serper (Google results) in production, falling back to DeepSeek Search/Fetch if Serper fails; Firecrawl alternative |
 | Job listings | Jooble, optional SerpApi and public Ashby/Greenhouse/Lever boards |
 | Authentication | Google OpenID Connect, server-verified sessions and stored role grants |
 | Voice transcription | Groq Whisper; optional browser speech recognition |
@@ -108,6 +137,7 @@ The server establishes identity and permissions before any model or tool runs. M
 | Documents | Browser PDF.js/DOCX text extraction; server PDF export with embedded local fonts |
 | Testing | Vitest, PGlite PostgreSQL with pgvector, controlled provider transports |
 | Hosting | Vercel configuration included; hosted PostgreSQL such as Neon or Supabase |
+| Android | Capacitor 8.6 launcher opening the site in a Trusted Web Activity ([mobile/](mobile)) |
 
 Package versions are pinned in [package.json](package.json) and [package-lock.json](package-lock.json).
 
@@ -230,8 +260,9 @@ The onboarding import helper uses its separately disclosed Groq destination. Voi
 | Variable | Purpose |
 | --- | --- |
 | `GITHUB_TOKEN` | Optional server token for bounded public repository reads; private repositories are not fetched |
-| `SCOUT_SEARCH_PROVIDER` | `deepseek`, or explicitly selected `serper` / `firecrawl` |
-| `SERPER_API_KEY`, `FIRECRAWL_API_KEY` | Keys for the corresponding explicit Scout alternative |
+| `SCOUT_SEARCH_PROVIDER` | `deepseek` (default), `serper` or `firecrawl`. The live site uses `serper`; if a Serper search fails (quota used up, key missing or an outage), that search falls back to DeepSeek Search/Fetch |
+| `SERPER_API_KEY`, `FIRECRAWL_API_KEY` | Keys for the corresponding Scout provider. Serper's free plan is 2,500 searches once, not per month |
+| `ENRICHMENT_SEARCH_PROVIDER` | Optional provider for background company enrichment; defaults to `deepseek` |
 | `JOOBLE_API_KEY` | Job discovery key for the selected Jooble country |
 | `JOOBLE_API_COUNTRY` | `in` by default; must match the country that issued the key |
 | `SERPAPI_API_KEY` | Optional Google Jobs provider; distinct from Serper |
@@ -265,6 +296,8 @@ Generate a Gmail encryption key with `randomBytes(32).toString('base64')`. Prese
 | Student | `/dashboard/student` | Own profile, applications, workspaces and resume versions |
 | TPO | `/dashboard/tpo` | Exact assigned college and currently consenting students |
 | Company | `/dashboard/company` | Assigned company, its postings and submitted applicants |
+
+Sessions are signed, server-revocable cookies that last 30 days. A signed-in visitor to `/` is sent to their dashboard, or to `/onboarding` if the profile isn't finished.
 
 New Google accounts become students. Public registration cannot choose a privileged role. Administrators issue single-use, email-bound invitations through the existing CLI:
 
@@ -313,6 +346,8 @@ These reduce avoidable requests and payloads. Actual token usage, charges, rate 
 
 The generator selects relevant repository evidence and returns a structured resume containing a target role, summary, skills, experience, selected projects, education and certifications. Unsupported technologies, degrees, employers or metrics must not become saved facts. A generated match score is an internal estimate, not a result from an employer's ATS.
 
+GitHub evidence is optional. With no saved GitHub username, or one GitHub reports as not found, the generator skips the repository tool and builds the CV from the saved profile alone, and the assistant says so. A slow or malformed single repository is skipped rather than failing the whole draft.
+
 Generation is bound to the selected job and authenticated student. A draft that fails structure or grounding is not saved as a successful resume. A bounded correction may run against the same evidence; repeated failure remains an error. Saved versions export to single-column A4 PDFs with selectable text and embedded local fonts.
 
 Unchanged CV drafts reopen immediately from a private account-and-job cache, with a reuse notice and **Generate a new version** available. Reuse requires the same CV profile, resolved role/JD, GitHub username, repository evidence and model/prompt version; the cached draft is validated again. Expired GitHub evidence is refreshed before reuse. A matching hit makes no new AI calls. Concurrent requests for the same account/job are coordinated, and a failed regeneration preserves the earlier draft. The latest generated draft is retained until replaced or its account/job is deleted. Reviewed versions and submitted CVs stay separate; older drafts without fingerprints need one fresh generation before automatic reuse.
@@ -329,12 +364,15 @@ The shared lake stores public companies, published professional contacts, alumni
 
 The Scout follows a read-through/write-back flow:
 
-1. Parse the requested company, person, location, college and work-policy criteria.
+1. Parse the requested company, person, location, college, employer type and work-policy criteria.
 2. Query matching internal records and provenance first.
-3. Retrieve public evidence when the discovery workflow needs more results.
-4. Validate identities, employer relationships, education evidence, public URLs and requested facts.
-5. Transactionally upsert accepted companies, contacts and evidence; deduplicate known company domains and canonical individual LinkedIn URLs.
-6. Return matching saved records after the write succeeds.
+3. Retrieve public evidence when the discovery workflow needs more results. A request about one named company first finds that company's own site, so its domain is known.
+4. For each company, search individual LinkedIn profiles for the requested roles (for example recruiter, HR or founder). Up to three companies are checked at the same time, within the same search and record limits; saves still happen one batch at a time.
+5. Validate identities, employer relationships, education evidence, public URLs and requested facts.
+6. Transactionally upsert accepted companies, contacts and evidence; deduplicate known company domains and canonical individual LinkedIn URLs.
+7. Return matching saved records after the write succeeds.
+
+Alumni searches can be limited by employer type. "Alumni at banks", "at startups" or "in fintech" become a sector filter rather than a company name: a startup is a company tagged as one or with at most 200 people, and other sectors match the employer's name or industry tags. Current students, faculty and college staff are not shown as working alumni.
 
 Published work emails are preferred when supported. A real LinkedIn profile supplies an outreach route when an email is unavailable. Missing facts stay unknown; a guessed email or LinkedIn URL is not a verified contact.
 
@@ -351,6 +389,8 @@ Google login does not connect the inbox. Students separately consent to `gmail.r
 If Google expires or revokes that grant, checks pause and **Reconnect Gmail** renews consent without resetting pending tracking history. An external OAuth app left in Google's Testing mode receives Gmail refresh tokens that expire after seven days; production OAuth setup is separate from deploying this code. See [Gmail authorization recovery](docs/gmail-oauth-recovery.md).
 
 The tracker recognizes application confirmations, assessments, interviews, offers and rejections. Updates must match a known application and pass email-evidence checks. Ambiguous or unsupported messages become review items rather than invented applications or stages. Supported messages append deduplicated stage history.
+
+For a flagged email, **Ask AI to review** (or the bulk **Review flagged emails** button, up to three at a time) sends that email's sender, subject and text, with the names of the student's saved applications, to the tracker AI. It runs even while an inbox check is in progress: the panel waits for the running check instead of ignoring the click. The AI either updates a matching application's stage, leaves it unchanged, marks the email as not an application update, or keeps it as **Needs your input** with its reasoning; the student can then resolve it by hand. See [Gmail AI review](docs/gmail-ai-review.md).
 
 Connections start at the current mailbox history; historical email is not silently imported. The app excludes sent mail, drafts, spam, trash and attachments from classification and does not follow email links. Complete email bodies are not persisted by the app.
 
@@ -476,6 +516,7 @@ src/
     placement-intelligence/ Scoped metrics and evidence-backed suggestions
 drizzle/                    Versioned migrations and schema snapshots
 extension/                  Chromium Manifest V3 extension source
+mobile/                     Android app (Capacitor launcher, Trusted Web Activity, release scripts)
 public/                     Static assets, fonts and hosted extension package
 scripts/                    Setup, migrations, invitations and diagnostics
 tests/                      Isolated tests and controlled provider transports
@@ -518,6 +559,8 @@ npm run build
 ```
 
 Database tests run checked-in migrations inside isolated PGlite PostgreSQL engines with pgvector. They cover account/tenant boundaries, constraints, transactions, deduplication, seeding, source validation, resume grounding, stage history, consent, capture and candidate access. Provider tests use controlled transports rather than real private accounts or live paid calls.
+
+The Android launcher has its own tests: run `npm ci` and `npm test` inside `mobile/` (see [mobile/README.md](mobile/README.md) for browser and device checks).
 
 `npm run embeddings:check` is separate: it may download the fixed public model assets and performs real CPU inference on synthetic text. It does not load student records or connect to the database.
 
@@ -591,6 +634,9 @@ Review the configured providers' data policies, quotas and any enrichment redist
 | [CV import](docs/cv-import.md) | File extraction, consent and draft review |
 | [Voice transcription](docs/voice-transcription.md) | Recorder flow, formats, limits and privacy |
 | [Gmail tracking](docs/gmail-tracking.md) | Separate Gmail consent, polling, push and review |
+| [Gmail AI review](docs/gmail-ai-review.md) | Asking the AI about flagged emails and resolving them by hand |
+| [Gmail authorization recovery](docs/gmail-oauth-recovery.md) | Expired or revoked Gmail consent |
+| [Android app](mobile/README.md) | Building, signing and testing the Android launcher |
 | [Browser capture](docs/browser-capture.md) | Extension pairing, reviewed capture and revocation |
 | [Design system](DESIGN.md) | Typography, palette, layout and interface conventions |
 

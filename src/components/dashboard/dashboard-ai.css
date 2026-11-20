@@ -116,3 +116,9 @@
   .dashboard-heading h1 { font-size: 36px; }
   .dashboard-heading p { font-size: 14px; }
 }
+
+/* ---- Phone tabs: each bottom tab shows only its own sections (see phone-tab.tsx) ---- */
+.phone-tab { display: contents; }
+@media (max-width: 850px) {
+  .phone-tab[data-hidden="true"] { display: none; }
+}

@@ -1,0 +1,14 @@
+node_modules/
+.npm-cache/
+.android-test/
+www/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+signing/
+releases/
+*.jks
+*.keystore
+*.private.*
+docs/superpowers/

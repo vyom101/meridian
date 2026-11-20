@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.jasondsouza.placement",
+      "sha256_cert_fingerprints": [
+        "EF:F4:C6:97:01:86:B4:AE:1B:C4:65:28:92:40:25:29:48:54:8F:B7:1B:B0:21:B1:EB:72:DF:2B:5C:0A:C2:F5"
+      ]
+    }
+  }
+]

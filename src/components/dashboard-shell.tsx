@@ -12,6 +12,7 @@ import { CompanyView } from "@/components/dashboard/company-view";
 import { StudentView } from "@/components/dashboard/student-view";
 import { TpoView } from "@/components/dashboard/tpo-view";
 import { Avatar } from "@/components/dashboard/shared";
+import { PhoneTab, PhoneTabContext } from "@/components/dashboard/phone-tab";
 import { ApplicationWorkspace } from "@/components/workspace/application-workspace";
 import { GmailConnectionPanel } from "@/components/workspace/gmail-connection-panel";
 import { BrowserCapturePanel } from "@/components/workspace/browser-capture-panel";
@@ -35,6 +36,7 @@ export function DashboardShell({ snapshot, application }: { snapshot: DashboardS
   const closeButton = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [section, setSection] = useState("overview");
+  const [phoneTab, setPhoneTab] = useState("overview");
   const [commandRevision, setCommandRevision] = useState(0);
   const workspace = workspaces[snapshot.role];
 
@@ -75,18 +77,59 @@ export function DashboardShell({ snapshot, application }: { snapshot: DashboardS
     return () => observer.disconnect();
   }, [workspace]);
 
+  // On a phone each tab shows only its own sections (see phone-tab.tsx). A link to a section
+  // (#applications, "Explore roles", a deep link) opens that section's tab first.
+  useEffect(() => {
+    if (application) return;
+    const ids: readonly string[] = workspace.nav.map((item) => item.id);
+    const openFromHash = () => {
+      const id = window.location.hash.slice(1);
+      if (!ids.includes(id)) return;
+      setPhoneTab(id);
+      setSection(id);
+      requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start" }));
+    };
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, [application, workspace]);
+
+  const motion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+  /** The assistant lives on the Overview tab; bring it into view (switching tab on a phone) after the render. */
+  const showAssistant = (then?: (target: HTMLElement) => void) => {
+    if (!application) {
+      setPhoneTab("overview");
+      // Drop a section anchor so a reload doesn't reopen the tab the assistant was opened from.
+      if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    requestAnimationFrame(() => {
+      const target = document.getElementById("placement-assistant");
+      if (!target) return;
+      target.scrollIntoView({ behavior: motion(), block: "start" });
+      then?.(target);
+    });
+  };
   const ask = (text: string, jobId?: string) => {
     assistant.current?.submit(text, jobId);
-    document.getElementById("placement-assistant")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
+    showAssistant();
   };
 
   // Phone tab bar: the first three sections plus the assistant, in thumb reach.
-  const focusAssistant = () => {
-    const target = document.getElementById("placement-assistant");
-    target?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
-    target?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
+  const focusAssistant = () => showAssistant((target) => target.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true }));
+  /** Switch the phone tab in place: no jump to an anchor, just the top of the new tab. */
+  const openTab = (event: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+    setSection(id);
+    setMenuOpen(false);
+    if (application) return;
+    event.preventDefault();
+    setPhoneTab(id);
+    window.history.replaceState(null, "", "#" + id);
+    window.scrollTo({ top: 0, behavior: "instant" });
   };
-  const tabLinks = workspace.nav.slice(0, 3).map((item) => <a key={item.id} href={(application ? "/dashboard/student" : "") + "#" + item.id} aria-current={(application ? item.id === "applications" : section === item.id) ? "location" : undefined} onClick={() => setSection(item.id)}><item.icon aria-hidden="true" /><span>{item.title.split(" ")[0]}</span></a>);
+  const phoneCurrent = (id: string) => (application ? id === "applications" : phoneTab === id) ? "page" : undefined;
+  const tabLinks = workspace.nav.slice(0, 3).map((item) => <a key={item.id} href={(application ? "/dashboard/student" : "") + "#" + item.id} aria-current={phoneCurrent(item.id)} onClick={(event) => openTab(event, item.id)}><item.icon aria-hidden="true" /><span>{item.title.split(" ")[0]}</span></a>);
+  // The drawer only exists on narrow screens, so its links switch tabs like the tab bar.
+  const drawerLinks = workspace.nav.map((item) => <a key={item.id} href={(application ? "/dashboard/student" : "") + "#" + item.id} aria-current={phoneCurrent(item.id)} onClick={(event) => openTab(event, item.id)}><item.icon aria-hidden="true" />{item.title}</a>);
 
   const navigationLinks = workspace.nav.map((item) => <a key={item.id} href={(application ? "/dashboard/student" : "") + "#" + item.id} aria-current={(application ? item.id === "applications" : section === item.id) ? "location" : undefined} onClick={() => { setSection(item.id); setMenuOpen(false); }}><item.icon aria-hidden="true" />{item.title}</a>);
 
@@ -95,7 +138,7 @@ export function DashboardShell({ snapshot, application }: { snapshot: DashboardS
     <aside ref={navigation} className="dashboard-sidebar" data-open={menuOpen} id="workspace-navigation" role={menuOpen ? "dialog" : undefined} aria-modal={menuOpen || undefined} aria-label={menuOpen ? "Workspace navigation" : undefined}>
       <div className="sidebar-brand"><Link href="/" aria-label="Placement home"><Brand inverted /></Link><button ref={closeButton} type="button" className="sidebar-close" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X aria-hidden="true" /></button></div>
       <div className="sidebar-workspace"><span>{workspace.label}</span></div>
-      <nav className="sidebar-links" aria-label="Workspace sections">{navigationLinks}</nav>
+      <nav className="sidebar-links" aria-label="Workspace sections">{drawerLinks}</nav>
       <div className="sidebar-bottom">
         <button type="button" className="sidebar-help" onClick={() => { setMenuOpen(false); ask("What can I ask you to help with?"); }}><CircleHelp aria-hidden="true" /> Help with this workspace<ArrowUpRight aria-hidden="true" /></button>
         <div className="sidebar-person"><Avatar name={snapshot.viewer.fullName} small /><div><strong>{snapshot.viewer.fullName}</strong><span>{snapshot.viewer.collegeName}</span></div></div>
@@ -109,13 +152,13 @@ export function DashboardShell({ snapshot, application }: { snapshot: DashboardS
         <div className="topbar-controls"><span className="workspace-mode" data-mode={snapshot.mode}>{snapshot.mode === "demo" ? "Fictional preview" : "Your workspace"}</span>{snapshot.mode === "demo" && <label className="workspace-switcher"><span className="sr-only">Preview workspace as</span><select value={snapshot.role} onChange={(event) => router.push("/dashboard/" + (event.target.value as DashboardRole))}><option value="student">Student view</option><option value="tpo">Placement team</option><option value="company">Company view</option></select></label>}<span className="topbar-person"><Avatar name={snapshot.viewer.fullName} small /><span>{snapshot.viewer.fullName.split(" ")[0]}</span></span>{snapshot.mode === "live" && <div className="account-actions">{snapshot.role === "student" && <Link href="/onboarding">Edit profile</Link>}<form action="/api/auth/logout" method="post"><button type="submit">Sign out</button></form></div>}<button ref={menuButton} type="button" className="mobile-menu" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="workspace-navigation" onClick={() => setMenuOpen(true)}><Menu aria-hidden="true" /></button></div>
       </header>
       <div className="workspace-nav"><nav aria-label="Workspace sections">{navigationLinks}</nav><button type="button" onClick={() => ask("What can I ask you to help with?")}><CircleHelp aria-hidden="true" />Workspace help</button></div>
-      <main className="dashboard-content" id="main">
-        <div id="placement-assistant"><CommandBar ref={assistant} role={snapshot.role} mode={snapshot.mode} actorName={snapshot.viewer.fullName} prompts={[...workspace.prompts]} onResult={(result) => { if (snapshot.mode === "live" && changesSavedRecords(result)) { setCommandRevision((value) => value + 1); router.refresh(); } }} /></div>
-        {!application && <DailyBrief digest={snapshot.digest} mode={snapshot.mode} onAsk={ask} />}
+      <PhoneTabContext.Provider value={application ? null : phoneTab}><main className="dashboard-content" id="main">
+        <PhoneTab tab="overview"><div id="placement-assistant"><CommandBar ref={assistant} role={snapshot.role} mode={snapshot.mode} actorName={snapshot.viewer.fullName} prompts={[...workspace.prompts]} onResult={(result) => { if (snapshot.mode === "live" && changesSavedRecords(result)) { setCommandRevision((value) => value + 1); router.refresh(); } }} /></div>
+        {!application && <DailyBrief digest={snapshot.digest} mode={snapshot.mode} onAsk={ask} />}</PhoneTab>
         {application ? <ApplicationWorkspace key={application.id} application={application} onAsk={ask} refreshToken={commandRevision} /> : snapshot.role === "student" ? <StudentView snapshot={snapshot} onAsk={ask} /> : snapshot.role === "tpo" ? <TpoView snapshot={snapshot} onAsk={ask} /> : <CompanyView snapshot={snapshot} onAsk={ask} />}
-        {snapshot.mode === "live" && snapshot.role === "student" && !application && <><GmailConnectionPanel applications={snapshot.applications}/><BrowserCapturePanel /></>}
+        {snapshot.mode === "live" && snapshot.role === "student" && !application && <PhoneTab tab="applications"><GmailConnectionPanel applications={snapshot.applications}/><BrowserCapturePanel /></PhoneTab>}
         <footer className="workspace-footer"><Link href="/" aria-label="Placement home"><Brand /></Link><p>{snapshot.mode === "demo" ? "An example of what comes next. All people, companies and activity shown here are fictional." : "Your applications, tools and connections. One clearer view."}</p></footer>
-      </main>
+      </main></PhoneTabContext.Provider>
       <nav className="mobile-tabbar" aria-label="Quick navigation">{tabLinks}<button type="button" onClick={focusAssistant}><Sparkles aria-hidden="true" /><span>Ask AI</span></button></nav>
     </div>
   </div>;
