@@ -103,3 +103,22 @@ export function sectorSearchTerm(industry: string | null): string {
   const terms = sectorTerms(industry);
   return terms[0] === "startup" ? '(startup OR "co-founder" OR "founding")' : terms.length ? `(${terms.map((term) => term.includes(" ") ? `"${term}"` : term).join(" OR ")})` : "";
 }
+
+/**
+ * Should an unverified public result be shown for an alumni request? Current students and
+ * college staff are not working alumni, and when an employer or sector was asked for, the
+ * result must at least mention it. Unverified results are leads to check, not matches.
+ */
+export function alumniLeadFits(lead: { title: string; excerpt: string }, filters: Pick<ScoutFilters, "company_name" | "industry">): boolean {
+  const heading = lead.title.toLowerCase();
+  if (/\b(?:student at|students? of|studying at|attending|pursuing|undergraduate at|fresher at)\b/.test(heading)) return false;
+  if (/\b(?:professor|lecturer|faculty|principal at|head of [^|,]*department|hod)\b/.test(heading)) return false;
+  const text = `${lead.title} ${lead.excerpt}`.toLowerCase();
+  if (filters.company_name) return text.includes(filters.company_name.toLowerCase().trim());
+  if (filters.industry) {
+    const terms = sectorTerms(filters.industry);
+    if (terms[0] === "startup") return /\b(?:start-?ups?|founder|co-founder|founding)\b/.test(text);
+    return terms.some((term) => text.includes(term));
+  }
+  return true;
+}

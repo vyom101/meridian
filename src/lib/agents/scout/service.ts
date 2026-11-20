@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ScoutError } from "./errors";
 import { canonicalCompanyDomain } from "./evidence";
 import { bindAlumniScope, canonicalAlumniCollege, sameAlumniCollege } from "./college";
-import { alumniEmployerQuery, alumniSearchQuery, validateAlumniCandidates, type AlumniCandidate, employerInSector } from "./alumni";
+import { alumniEmployerQuery, alumniLeadFits, alumniSearchQuery, validateAlumniCandidates, type AlumniCandidate, employerInSector } from "./alumni";
 import { discoverAlumni } from "./alumni-funnel";
 import { discoverCompanies, type RelatedCompany } from "./companies";
 import { matchesCompanyName, matchesLocation } from "./filter-matching";
@@ -206,6 +206,13 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
         }
       }
       const cards = await queryLake(state.filters);
+      // Unverified results are only worth showing when they could be the alumni asked for.
+      if (discovered.unverified_leads) {
+        const fitting = discovered.unverified_leads.filter((lead) => alumniLeadFits(lead, state.filters));
+        const rest = { ...discovered };
+        delete rest.unverified_leads;
+        discovered = fitting.length ? { ...rest, unverified_leads: fitting } : rest;
+      }
       if (!cards.length && !discovered.unverified_leads?.length && providerFailure) throw providerFailure;
       return { result: { filters: state.filters, cards, ...discovered, ...matchCounts(cards, state.internal) } };
     })
@@ -282,7 +289,8 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
     .addNode("final_read", async ({ filters }) => ({ cards: await queryLake(filters) }))
     .addNode("respond_external", ({ filters, cards, internal, discovered, enrichmentTargets, alumniLimited, unverifiedLeads, publicSources, stopReview }) => {
       const covered = new Set(cards.flatMap((card) => [...(card.company_provenance ?? []), ...(card.contact_provenance ?? [])].map((proof) => proof.source_url)));
-      const leads = mergeUnverifiedLeads(unverifiedLeads, unverifiedSourceLeads(publicSources.filter((source) => !covered.has(source.url))));
+      const leads = mergeUnverifiedLeads(unverifiedLeads, unverifiedSourceLeads(publicSources.filter((source) => !covered.has(source.url))))
+        .filter((lead) => !filters.is_alumni || alumniLeadFits(lead, filters));
       return { result: { filters, cards, used_external_search: true, discovery_limited: !!leads.length || (filters.is_alumni && model.extractAlumniCandidates ? alumniLimited : discovered.size > enrichmentTargets.length), ...(leads.length ? { unverified_leads: leads } : {}), ...(stopReview ? { review_incomplete: true } : {}), ...matchCounts(cards, internal) } };
     })
     .addEdge(START, "validate_actor")

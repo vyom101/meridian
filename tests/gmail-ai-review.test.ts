@@ -120,9 +120,11 @@ describe("AI review of flagged Gmail messages", () => {
     const lease=await tracker.claimMailbox("related@example.com","20");
     const s=setup(); await expect(s.review.run(id.student,[message.id])).rejects.toMatchObject({code:"GMAIL_BUSY"});
     await tracker.releaseMailbox(id.student,lease!.leaseId);
-    await f.pg.exec("UPDATE agent_runtime.gmail_mailboxes SET next_poll_at=now()+interval '1 minute'");
-    await expect(s.review.run(id.student,[message.id])).rejects.toMatchObject({code:"GMAIL_REVIEW_WAIT"});
     expect(s.open).not.toHaveBeenCalled();
+    // The polling interval alone no longer blocks a review of a few listed emails.
+    await f.pg.exec("UPDATE agent_runtime.gmail_mailboxes SET next_poll_at=now()+interval '1 minute'");
+    await s.review.run(id.student,[message.id]);
+    expect(s.open).toHaveBeenCalled();
   });
   it("never treats an earlier quoted offer as the current message stage",async()=>{
     const email={...message,body:"Please confirm availability.\nOn 12 October Recruiter wrote:\nWe offer you a job offer as Frontend Developer at Employer."};

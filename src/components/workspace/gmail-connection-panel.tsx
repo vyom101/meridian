@@ -110,13 +110,20 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
     catch (failure) { setError(failure instanceof Error ? failure.message : "Gmail could not be disconnected."); }
     finally { busy.current = false; setPending(false); }
   }
-  async function review(messageIds:string[]) {
-    if(busy.current)return;
+  async function review(messageIds:string[],attempt=0) {
+    // An automatic inbox check may be running: wait for it rather than ignoring the click.
+    if(busy.current){
+      if(attempt<120){setReviewing(true);window.setTimeout(()=>{void review(messageIds,attempt+1);},500);}
+      else {setReviewing(false);setError("An inbox check is still running. Try the review again in a moment.");}
+      return;
+    }
     busy.current=true;setPending(true);setReviewing(true);setError("");setMessage("");setReviewSummary(null);
     try {
       const response=await fetch(`${endpoint}/review`,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({messageIds,consent:true})});
       const value=await response.json();
       if(!response.ok&&value.error?.code==="GMAIL_REVIEW_WAIT"){setQueuedReview(messageIds);return;}
+      // Another tab or device is checking the inbox: try again shortly instead of failing.
+      if(!response.ok&&value.error?.code==="GMAIL_BUSY"&&attempt<6){window.setTimeout(()=>{void review(messageIds,attempt+1);},5_000);return;}
       if(!response.ok)throw new Error(value.error?.message??"AI review could not finish. The remaining emails are still available for review.");
       setReviewSummary(value);
     }catch(failure){setError(failure instanceof Error?failure.message:"AI review could not finish.");}

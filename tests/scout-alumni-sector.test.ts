@@ -66,3 +66,23 @@ describe("alumni at a kind of employer through the Scout workflow", () => {
     expect((await run("Find alumni from my college", null)).names).toHaveLength(3);
   });
 });
+
+import { alumniLeadFits } from "../src/lib/agents/scout/alumni";
+describe("unverified alumni leads", () => {
+  // Titles shaped like real public results; names are fictional.
+  const lead = (title: string, excerpt = "") => ({ title, excerpt });
+  const none = { company_name: null, industry: null };
+  it("leaves out current students and college staff", () => {
+    expect(alumniLeadFits(lead("Asha Rao - Student at Example Institute of Technology"), none)).toBe(false);
+    expect(alumniLeadFits(lead("Ravi Nair - Attending Example Institute of Technology"), none)).toBe(false);
+    expect(alumniLeadFits(lead("Meera Shah - Head of I.T. Department at Example Institute"), none)).toBe(false);
+    expect(alumniLeadFits(lead("Kiran Das - Attended Example Institute of Technology"), none)).toBe(true);
+  });
+  it("needs a mention of the requested sector or employer", () => {
+    expect(alumniLeadFits(lead("Neha Iyer - Example Bank", "Analyst at Example Bank"), { company_name: null, industry: "banking" })).toBe(true);
+    expect(alumniLeadFits(lead("Arjun Pai - Product Analyst @ Example Fintech"), { company_name: null, industry: "banking" })).toBe(false);
+    expect(alumniLeadFits(lead("Rohan Mehta - Co-founder at Tiny Labs"), { company_name: null, industry: "Startup" })).toBe(true);
+    expect(alumniLeadFits(lead("Sara Khan - Attended Example Institute"), { company_name: null, industry: "Startup" })).toBe(false);
+    expect(alumniLeadFits(lead("Dev Patel - Engineer at Example Corp"), { company_name: "Example Corp", industry: null })).toBe(true);
+  });
+});
