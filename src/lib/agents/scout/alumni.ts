@@ -2,7 +2,8 @@ import { z } from "zod";
 import { canonicalAlumniCollege, sameAlumniCollege } from "./college";
 import { canonicalLinkedinUrl, publicSourceUrl, supportsAlumni, supportsEmployment, titleSupportsSeniority, withProfileHeading } from "./evidence";
 import { ScoutError } from "./errors";
-import { senioritySchema, sourceDocumentSchema, type ScoutFilters, type ScoutSource } from "./schemas";
+import { senioritySchema, sourceDocumentSchema, type ScoutCard, type ScoutFilters, type ScoutSource } from "./schemas";
+import { parseHeadcount } from "./headcount";
 import { matchesCompanyName, matchesLocation } from "./filter-matching";
 
 const text = z.string().trim().min(1).max(200);
@@ -59,8 +60,46 @@ export function alumniSearchQuery(filters: ScoutFilters, broader = false) {
   // "alumni" disproportionately retrieves association officers and students.
   // Retrieve individual profiles by school/city; education and professional
   // employment still have to be proven from the returned excerpts.
-  return [`site:linkedin.com/in/`, `"${searchTerm(school)}"`, filters.company_name ? `"${searchTerm(filters.company_name)}"` : "", seniority, searchTerm(filters.person_location ?? ""), broader && school === college ? '"Experience"' : ""].filter(Boolean).join(" ");
+  return [`site:linkedin.com/in/`, `"${searchTerm(school)}"`, filters.company_name ? `"${searchTerm(filters.company_name)}"` : sectorSearchTerm(filters.industry), seniority, searchTerm(filters.person_location ?? ""), broader && school === college ? '"Experience"' : ""].filter(Boolean).join(" ");
 }
 export function alumniEmployerQuery(candidate: AlumniCandidate) {
   return `"${searchTerm(candidate.company_name)}" official website careers contact published work email`.slice(0, 2000);
+}
+
+/**
+ * Words that identify an employer sector in a company's name or tags. "banks", "banking" and
+ * "bank" all mean bank; "startups" means startup.
+ */
+export function sectorTerms(industry: string): string[] {
+  const value = industry.toLowerCase().replace(/[^a-z0-9 +&-]/g, " ").replace(/\s+/g, " ").trim();
+  if (!value) return [];
+  if (/^start-?ups?$/.test(value)) return ["startup"];
+  if (/\bbank/.test(value)) return ["bank"];
+  if (/fin-?tech/.test(value)) return ["fintech"];
+  if (/^(?:it|software|tech|technology)(?: services| companies| company)?$/.test(value)) return ["software", "technolog", "it services"];
+  return [value.replace(/ (?:companies|company|firms?|sector|industry)$/, "").replace(/(?:ing|s)$/, "")].filter((term) => term.length >= 3);
+}
+
+/**
+ * Does this alumnus's employer belong to the requested sector? A startup needs a published
+ * startup tag or a known size of 200 or fewer; other sectors need the word in the company's
+ * name (for example "HDFC Bank") or one of its saved tags.
+ */
+export function employerInSector(card: Pick<ScoutCard, "company_name" | "industry_tags" | "headcount_range">, industry: string): boolean {
+  const terms = sectorTerms(industry);
+  if (!terms.length) return true;
+  const tags = (card.industry_tags ?? []).map((tag) => tag.toLowerCase());
+  if (terms[0] === "startup") {
+    const size = parseHeadcount(card.headcount_range);
+    return tags.some((tag) => tag.includes("startup")) || (!!size && size.max <= 200);
+  }
+  const name = card.company_name.toLowerCase();
+  return terms.some((term) => name.includes(term) || tags.some((tag) => tag.includes(term)));
+}
+
+/** Retrieval words for a sector in an alumni profile search. */
+export function sectorSearchTerm(industry: string | null): string {
+  if (!industry) return "";
+  const terms = sectorTerms(industry);
+  return terms[0] === "startup" ? '(startup OR "co-founder" OR "founding")' : terms.length ? `(${terms.map((term) => term.includes(" ") ? `"${term}"` : term).join(" OR ")})` : "";
 }

@@ -51,7 +51,8 @@ export function extractRequirements(job: MatchingJob): ExtractedRequirements {
     }
   }
   const requiredExperience = requirements.filter((entry) => entry.kind === "experience" && entry.mandatory);
-  const senior = /\b(senior|sr\.?|staff|principal|lead|manager|director|head|vp|chief)\b/i.test(job.title)
+  // PhD and postdoc roles need a degree a student doesn't have yet, so they count as experienced.
+  const senior = /\b(senior|sr\.?|staff|principal|lead|manager|director|head|vp|chief|ph\.?\s?d|doctoral|post-?doc(?:toral)?)\b/i.test(job.title)
     || requiredExperience.some((entry) => entry.kind === "experience" && entry.minMonths > 24);
   const level = senior ? "experienced" : /\b(intern(?:ship)?|co[- ]?op)\b/i.test(job.title) ? "internship"
     : /\b(junior|jr\.?|entry[- ]level|graduate|new grad|fresher)\b/i.test(job.title)

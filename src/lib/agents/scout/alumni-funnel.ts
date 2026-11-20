@@ -1,6 +1,6 @@
 import { canonicalAlumniCollege } from "./college";
 import { createHash } from "node:crypto";
-import { alumniCandidateBatchSchema, alumniEmployerQuery, alumniSearchQuery, validateAlumniCandidates, type AlumniCandidate } from "./alumni";
+import { alumniCandidateBatchSchema, alumniEmployerQuery, alumniSearchQuery, sectorSearchTerm, validateAlumniCandidates, type AlumniCandidate } from "./alumni";
 import { canonicalLinkedinUrl, publicSourceUrl } from "./evidence";
 import { ScoutError } from "./errors";
 import { sourceDocumentSchema, type ScoutCard, type ScoutDiscoveryBatch, type ScoutFilters, type ScoutSource } from "./schemas";
@@ -26,7 +26,7 @@ function retrievalQueries(filters: ScoutFilters) {
   // profile-site indexing is empty or unavailable. Eligibility stays exact.
   return filters.seniority_level ? [alumniSearchQuery(filters), alumniSearchQuery(filters, true)]
     : [alumniSearchQuery(filters), alumniSearchQuery(filters, true),
-      `"${clean(canonicalAlumniCollege(filters.college_name!))}" ${filters.company_name ? `"${clean(filters.company_name)}" ` : ""}${clean(filters.person_location ?? "")} alumni LinkedIn`];
+      `"${clean(canonicalAlumniCollege(filters.college_name!))}" ${filters.company_name ? `"${clean(filters.company_name)}" ` : filters.industry ? `${sectorSearchTerm(filters.industry)} ` : ""}${clean(filters.person_location ?? "")} alumni LinkedIn`];
 }
 function knownProfile(card: ScoutCard, url: string) {
   return profileUrl(card.action?.url ?? "") === url || card.contact_provenance?.some((proof) => profileUrl(proof.source_url) === url);

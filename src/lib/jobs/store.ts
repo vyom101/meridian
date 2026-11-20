@@ -37,7 +37,8 @@ export function createJobsStore(db: JobsDatabase) {
       if (search.location) {
         // Any spelling of the city, plus remote roles open to India (a city search shouldn't hide them).
         const places = locationAlternatives(search.location).map((place) => sql`${job.location} ilike ${`%${escapeLike(place)}%`}`);
-        const remoteForIndia = and(eq(job.workPolicy, "remote"), or(isNull(job.location), sql`${job.location} ~* ${"(india|anywhere|remote)"}`));
+        // A bare "Remote", or one naming India/anywhere/worldwide. "Remote, AMER" or "Remote, APAC" is for other regions.
+        const remoteForIndia = and(eq(job.workPolicy, "remote"), or(isNull(job.location), sql`${job.location} ~* ${"(india|anywhere|worldwide|global)"}`, sql`${job.location} ~* ${"^\\s*remote\\s*$"}`));
         conditions.push(or(...places, /^remote$/i.test(search.location.trim()) ? undefined : remoteForIndia)!);
       }
       const uniqueJobs = db.selectDistinctOn([job.id], {

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ScoutError } from "./errors";
 import { canonicalCompanyDomain } from "./evidence";
 import { bindAlumniScope, canonicalAlumniCollege, sameAlumniCollege } from "./college";
-import { alumniEmployerQuery, alumniSearchQuery, validateAlumniCandidates, type AlumniCandidate } from "./alumni";
+import { alumniEmployerQuery, alumniSearchQuery, validateAlumniCandidates, type AlumniCandidate, employerInSector } from "./alumni";
 import { discoverAlumni } from "./alumni-funnel";
 import { discoverCompanies, type RelatedCompany } from "./companies";
 import { matchesCompanyName, matchesLocation } from "./filter-matching";
@@ -74,6 +74,17 @@ export function linkedinPeopleQuery(company: string, filters: Pick<ScoutFilters,
   return [`site:linkedin.com/in "${clean(company)}"`, `(${roles})`, filters.college_name ? `"${clean(filters.college_name)}"` : "", filters.person_location ? clean(filters.person_location) : ""].filter(Boolean).join(" ").slice(0, 400);
 }
 
+/**
+ * A request about one named company ("HR at Acme") first finds that company's own site, so its
+ * domain is known and the LinkedIn people search can run. The student's wording would mostly
+ * return job boards that never establish the company.
+ */
+export function companyFirstQuery(filters: Pick<ScoutFilters, "company_name" | "company_location" | "is_alumni">): string | null {
+  if (!filters.company_name || filters.is_alumni) return null;
+  const name = filters.company_name.replace(/["()]/g, " ").replace(/\s+/g, " ").trim();
+  return [`"${name}"`, "official website about careers", filters.company_location ?? ""].filter(Boolean).join(" ").slice(0, 300);
+}
+
 export function createScoutService({ store, model, discovery, onProgress }: { store: ScoutStore; model: ScoutModel; discovery: ScoutDiscovery; onProgress?: ScoutProgress }) {
   // Model arguments can never replace identity, filters, or a tool's result.
   async function invoke<T>(name: ScoutToolName, args: unknown, execute: () => Promise<T>): Promise<T> {
@@ -105,8 +116,10 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
   }
   async function queryLake(filters: ScoutFilters, options?: CompanyReadOptions) {
     try {
-      const cards = await store.queryLake(filters, options);
+      // For alumni, the employer's sector is matched here (name or tags), not by an exact saved tag.
+      const cards = await store.queryLake(filters.is_alumni && filters.industry ? { ...filters, industry: null } : filters, options);
       return filters.is_alumni ? cards.filter((card) => card.is_alumni === true && card.contact_id && card.action && card.contact_provenance?.length
+        && (!filters.industry || employerInSector(card, filters.industry))
         && (!filters.college_name || sameAlumniCollege(card.alumni_college_name ?? "", filters.college_name))
         && (!filters.seniority_level || (filters.seniority_level === "vp_plus" ? ["vp", "cxo"].includes(card.seniority_level ?? "") : card.seniority_level === filters.seniority_level))
         && (!filters.company_name || matchesCompanyName(card.company_name, filters.company_name))
@@ -165,6 +178,8 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
         filters.person_location ??= filters.company_location;
         filters.company_location = null;
       }
+      // "Alumni at startups" is an employer filter even when the model leaves it out.
+      if (!boundFilters && filters.is_alumni && !filters.company_name && !filters.industry && /\bstart-?ups?\b/i.test(query)) filters.industry = "Startup";
       return { filters };
     })
     .addNode("query_internal", async ({ filters }) => ({ internal: await invoke("query_central_datalake", { sql_filters: filters }, () => queryLake(filters)) }))
@@ -197,7 +212,7 @@ export function createScoutService({ store, model, discovery, onProgress }: { st
     .addNode("search_external", async (state) => {
       const peopleFirst = state.filters.is_alumni && state.filters.college_name && model.extractAlumniCandidates;
       // A request naming a company and asking for people also searches that company's LinkedIn profiles.
-      const sources = await invoke("search_external_companies_and_jobs", { query: state.query, filters: state.filters }, () => search(state, peopleFirst ? alumniSearchQuery(state.filters) : state.query));
+      const sources = await invoke("search_external_companies_and_jobs", { query: state.query, filters: state.filters }, () => search(state, peopleFirst ? alumniSearchQuery(state.filters) : (!state.boundFilters && companyFirstQuery(state.filters)) || state.query));
       return { sources, firstSources: sources, publicSources: sources, externalCalls: state.externalCalls + 1 };
     })
     .addNode("identify_alumni", async (state) => {

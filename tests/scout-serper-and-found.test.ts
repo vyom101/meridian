@@ -53,3 +53,12 @@ it("passes contacts found so far through the answer stream", async () => {
   await readDashboardCommandStream(new Response(body, { headers: { "content-type": "text/event-stream" } }), (event) => events.push(event));
   expect(events[0]).toEqual({ type: "status", message: "Saved 1 company and 1 contact.", found });
 });
+
+import { companyFirstQuery, linkedinPeopleQuery } from "../src/lib/agents/scout/service";
+it("looks for a named company's own site first, and its people on LinkedIn", () => {
+  const filters = { company_name: "Example Labs", company_location: "Mumbai", is_alumni: null, seniority_level: "recruiter" as const, college_name: null, person_location: null };
+  expect(companyFirstQuery(filters)).toBe('"Example Labs" official website about careers Mumbai');
+  expect(companyFirstQuery({ ...filters, company_name: null })).toBeNull();
+  expect(companyFirstQuery({ ...filters, is_alumni: true })).toBeNull();
+  expect(linkedinPeopleQuery("Example Labs", filters)).toBe('site:linkedin.com/in "Example Labs" (recruiter OR HR OR "talent acquisition")');
+});

@@ -151,6 +151,12 @@ export function parseDemoDashboardIntent(text: string, snapshot: DashboardSnapsh
   return intent;
 }
 
+/** A saved dealbreaker (for example "sales") sets a role aside here too. The question itself decides city and work style. */
+function crossesDealbreaker(snapshot: DashboardSnapshot, job: DashboardSnapshot["jobs"][number]) {
+  if (snapshot.role !== "student" || !hasPreferences(snapshot.preferences)) return false;
+  return assessJob({ ...job, description: job.description ?? "" }, { ...snapshot.preferences!, locations: [], workPolicies: [] }).setAside.length > 0;
+}
+
 export function queryDashboardSnapshot(snapshot: DashboardSnapshot, intent: DashboardIntent): DashboardCommandResult {
   const result = (kind: DashboardCommandResult["kind"], title: string, items: DashboardCommandItem[]): DashboardCommandResult => ({ kind, title, mode: snapshot.mode, message: `${items.length} ${snapshot.mode === "demo" ? "sample " : ""}result${items.length === 1 ? "" : "s"} from ${snapshot.mode === "demo" ? "fictional saved records" : "your authorized saved records"}.`, items: items.slice(0, 30) });
   const matchesTerms = (text: string) => intent.terms.every((term) => contains(text, term));
@@ -161,7 +167,8 @@ export function queryDashboardSnapshot(snapshot: DashboardSnapshot, intent: Dash
     && (!intent.channel || row.channel === intent.channel) && (!intent.location || contains(row.location, intent.location))
     && (!intent.workPolicy || row.workPolicy === intent.workPolicy) && matchesCompany(row.companyName)
     && (!intent.headcountRange || snapshot.companies.find((company) => company.id === row.companyId)?.headcountRange === intent.headcountRange)
-    && matchesTerms(`${row.title} ${row.keywords.join(" ")}`))
+    && matchesTerms(`${row.title} ${row.keywords.join(" ")}`)
+    && !crossesDealbreaker(snapshot, row))
     .map((row) => ({ id: row.id, title: row.title, subtitle: row.companyName, detail: `${row.location ?? "Location not recorded"} · ${row.workPolicy ?? "Policy not recorded"} · ${row.keywords.join(", ")}` + matchDetail(row.match), badge: label(row.channel) })));
   if (intent.action === "contacts" || intent.action === "scout") return result("contacts", "Contacts and alumni", snapshot.contacts.filter((row) => (!intent.alumniOnly || row.isAlumni) && (!intent.myCollegeOnly || sameAlumniCollege(row.alumniCollegeName ?? "", snapshot.viewer.collegeName)) && (!intent.seniority || (intent.seniority === "vp_plus" ? ["vp", "cxo"].includes(row.seniorityLevel ?? "") : row.seniorityLevel === intent.seniority)) && (!intent.location || contains(row.location, intent.location)) && matchesCompany(row.companyName) && (!intent.workPolicy || snapshot.companies.find((company) => company.id === row.companyId)?.workPolicy === intent.workPolicy) && (!intent.headcountRange || snapshot.companies.find((company) => company.id === row.companyId)?.headcountRange === intent.headcountRange)).map((row) => ({ id: row.id, title: row.fullName, subtitle: `${row.jobTitle} · ${row.companyName}`, detail: `${row.location ?? "Location not recorded"} · ${row.isAlumni ? `Alumnus: ${row.alumniCollegeName ?? "college not recorded"}` : "No alumni link recorded"}`, badge: row.email ? "Published email" : "LinkedIn", href: row.email ? `mailto:${row.email}` : row.linkedinUrl })));
   if (intent.action === "candidates") {
