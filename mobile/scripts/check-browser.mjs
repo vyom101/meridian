@@ -87,60 +87,47 @@ try {
   await command("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
   await command("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
   await waitFor("window.__calls && document.readyState === 'complete'");
-  await check("Cold launch keeps workspace choices visible without opening a browser", async () => {
+  await check("Starting the app opens the HTTPS home address once, which routes a signed-in person to their dashboard", async () => {
+    await waitFor("window.__calls.length >= 1");
+    assert.equal(await evaluate("window.__calls.length"), 1);
+    assert.equal(await evaluate("window.__calls[0].options.url"), "https://placement-student-demo-jasondsouza27s-projects.vercel.app/");
+  });
+  await check("Coming back to the launcher in the same app session does not reopen the browser", async () => {
+    await command("Page.reload");
+    await waitFor("document.readyState === 'complete' && Array.isArray(window.__calls)");
+    await new Promise((ok) => setTimeout(ok, 300));
     assert.equal(await evaluate("window.__calls.length"), 0);
   });
-  await check("Open Placement launches the exact HTTPS home URL", async () => {
-    await evaluate("document.querySelector('[data-destination=home]').click()");
-    await waitFor("window.__calls.length >= 1");
-    assert.equal(await evaluate("window.__calls.at(-1).options.url"), "https://placement-student-demo-jasondsouza27s-projects.vercel.app/");
-  });
-  await check("All five shortcuts reach the intended destination", async () => {
-    for (const [key, path] of Object.entries({ home: "/", student: "/dashboard/student", tpo: "/dashboard/tpo", company: "/dashboard/company", privacy: "/privacy" })) {
+  await check("Open Placement and Privacy policy reach their exact destinations", async () => {
+    for (const [key, path] of Object.entries({ home: "/", privacy: "/privacy" })) {
       await evaluate(`document.querySelector('[data-destination="${key}"]').click()`);
       await new Promise((ok) => setTimeout(ok, 20));
       assert.equal(await evaluate("window.__calls.at(-1).options.url"), `https://placement-student-demo-jasondsouza27s-projects.vercel.app${path}`);
     }
   });
+  await check("No workspace guess is offered: the site decides from the signed-in account", async () => {
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-destination]')].map(b => b.dataset.destination)"), ["home", "privacy"]);
+  });
   await check("Failed browser launch displays a retryable message", async () => {
-    await evaluate("window.__openMode='reject'; document.querySelector('[data-destination=student]').click()");
+    await evaluate("window.__openMode='reject'; document.querySelector('[data-destination=home]').click()");
     await waitFor("document.querySelector('#notice').textContent.includes('Could not open')");
-    await evaluate("window.__openMode='success'; document.querySelector('[data-destination=student]').click()");
+    await evaluate("window.__openMode='success'; document.querySelector('[data-destination=home]').click()");
     await waitFor("document.querySelector('#notice').textContent === ''");
   });
   await check("Repeated taps do not launch duplicate browser tabs", async () => {
     const before = await evaluate("window.__calls.length");
-    await evaluate("window.__openMode='pending'; for(let i=0;i<5;i++) document.querySelector('[data-destination=student]').click()");
+    await evaluate("window.__openMode='pending'; for(let i=0;i<5;i++) document.querySelector('[data-destination=home]').click()");
     await waitFor(`window.__calls.length === ${before + 1}`);
     assert.equal(await evaluate("window.__calls.length"), before + 1);
     await evaluate("window.__complete(); window.__openMode='success'");
   });
   await check("Opening progress is visible and controls are disabled until the browser responds", async () => {
-    await evaluate("window.__openMode='pending'; document.querySelector('[data-destination=student]').click()");
+    await evaluate("window.__openMode='pending'; document.querySelector('[data-destination=home]').click()");
     try {
       await waitFor("typeof window.__complete === 'function'");
       assert.ok(await evaluate("document.querySelector('#notice').textContent.includes('Opening')"));
       assert.ok(await evaluate("[...document.querySelectorAll('[data-destination]')].every(button=>button.disabled)"));
     } finally { await evaluate("window.__complete(); window.__openMode='success'"); }
-  });
-  await check("Relaunch remembers the last chosen workspace without opening a browser", async () => {
-    await evaluate("document.querySelector('[data-destination=student]').click()");
-    await command("Page.reload");
-    await waitFor("document.readyState==='complete' && document.querySelector('.primary')?.textContent.includes('Continue to Student')");
-    assert.equal(await evaluate("window.__calls.length"), 0);
-    assert.equal(await evaluate("document.querySelector('.primary').dataset.destination"), "student");
-    await evaluate("document.querySelector('.primary').click()");
-    await waitFor("window.__calls.length===1");
-    assert.ok(await evaluate("window.__calls[0].options.url.endsWith('/dashboard/student')"));
-  });
-  await check("Remembered workspaces keep the homepage available and privacy does not reset the choice", async () => {
-    await evaluate("document.querySelector('[data-destination=home]').click()");
-    await waitFor("window.__calls.at(-1).options.url.endsWith('.vercel.app/')");
-    await evaluate("document.querySelector('[data-destination=privacy]').click()");
-    await command("Page.reload");
-    await waitFor("document.readyState==='complete' && document.querySelector('.primary')?.dataset.destination==='student'");
-    assert.equal(await evaluate("window.__calls.length"), 0);
-    assert.ok(await evaluate("!document.querySelector('[data-destination=home]').hidden"));
   });
   for (const [width, height] of [[320, 568], [360, 800], [800, 360]]) {
     await command("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
@@ -154,9 +141,9 @@ try {
     const small = await evaluate("[...document.querySelectorAll('button')].filter(el=>el.getClientRects().length).map(el=>({name:el.textContent.trim(),height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width})).filter(el=>el.height<48 || el.width<48)");
     assert.deepEqual(small, []);
   });
-  await check("All workspace shortcuts are visible on a 360x640 phone at default text size", async () => {
+  await check("Open Placement is visible on a 360x640 phone at default text size", async () => {
     await command("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: true });
-    assert.ok(await evaluate("document.querySelector('[data-destination=company]').getBoundingClientRect().bottom <= innerHeight"));
+    assert.ok(await evaluate("document.querySelector('[data-destination=home]').getBoundingClientRect().bottom <= innerHeight"));
   });
   await check("Launcher supports 200% text without horizontal scrolling", async () => {
     await command("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });

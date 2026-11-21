@@ -23,3 +23,23 @@ export function displayName(value: string, mode: DashboardMode) { return mode ==
 export function initials(value: string) { return value.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase(); }
 export function channelLabel(channel: DashboardApplication["channel"]) { return channel === "on_campus_tpo" ? "Campus" : channel === "direct_off_campus" ? "Direct" : "Channel not set"; }
 export function readableDate(value: string | null) { return value ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }).format(new Date(value)) : null; }
+
+// Build, test, typing and lint helpers say little about what a project does.
+// Scoped packages (@scope/name) are adapters, plugins and type helpers around a main framework.
+const toolingPackage = /^@[^/]+\/|eslint|prettier|postcss|autoprefixer|^globals$|^cross-env$|^dotenv$|^ts-node$|^tsx$|^typechain$|^@typechain\/|^@nomicfoundation\/|^hardhat-|coverage|reporter|^chai$|^mocha$|^jest$|^vitest$|^@testing-library\/|-plugin|^@vitejs\/|^clsx$|^tailwind-merge$|^class-variance-authority$|^@radix-ui\/|-dom$|^nodemon$|^concurrently$|^rimraf$/i;
+
+/**
+ * The few technologies that describe a project, for a compact summary: languages and main
+ * frameworks first, as GitHub reports them, without type packages, linters, test runners or
+ * build helpers. `more` counts the remaining meaningful ones.
+ */
+export function mainTechnologies(technologies: string[], limit = 8): { shown: string[]; more: number } {
+  const seen = new Set<string>();
+  const meaningful = technologies.filter((name) => {
+    const key = name.trim().toLowerCase();
+    if (!key || seen.has(key) || toolingPackage.test(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return { shown: meaningful.slice(0, limit), more: Math.max(0, meaningful.length - limit) };
+}

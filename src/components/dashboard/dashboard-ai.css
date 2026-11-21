@@ -122,3 +122,7 @@
 @media (max-width: 850px) {
   .phone-tab[data-hidden="true"] { display: none; }
 }
+
+/* Resume studio: each GitHub project reads as its own block. */
+.profile-projects { display: grid; gap: 14px; }
+.profile-projects > div > span { display: block; margin-top: 4px; line-height: 1.6; }

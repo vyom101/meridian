@@ -98,7 +98,7 @@ The dashboards are built for phones as well as desktops. Below 850px wide:
 
 Sign-ins last 30 days, so the installed app doesn't ask again after it is closed. Opening the home page or the logo while signed in goes straight to the account's dashboard (or onboarding if it isn't finished).
 
-The [`mobile/`](mobile) folder contains the Android app: a small Capacitor 8 project that opens the hosted site in a Trusted Web Activity, so Google sign-in, Gmail consent and cookies stay in the browser rather than an embedded WebView. Package ID `com.jasondsouza.placement`; current build 1.2.0. Chrome hides its address bar only after the site's [Digital Asset Links file](public/.well-known/assetlinks.json) matches the app's signing certificate. See [mobile/README.md](mobile/README.md) for building, signing and device testing. The signing key and its password stay in ignored local files and are never committed.
+The [`mobile/`](mobile) folder contains the Android app: a small Capacitor 8 project that opens the hosted site in a Trusted Web Activity, so Google sign-in, Gmail consent and cookies stay in the browser rather than an embedded WebView. Package ID `com.jasondsouza.placement`; current build 1.3.0. Opening the app goes straight to the site's home address, which shows a signed-in person their own dashboard and everyone else the public page. Chrome hides its address bar only after the site's [Digital Asset Links file](public/.well-known/assetlinks.json) matches the app's signing certificate. See [mobile/README.md](mobile/README.md) for building, signing and device testing. The signing key and its password stay in ignored local files and are never committed.
 
 ## Architecture
 

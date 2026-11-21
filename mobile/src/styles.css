@@ -40,10 +40,6 @@ button { font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap
 .notice { color: var(--quiet); margin: 12px 0 0; line-height: 1.5; font-size: .875rem; }
 .notice[data-state="error"] { color: var(--error); }
 .notice:empty { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
-.divider { border-top: 1px solid var(--outline); margin: 20px 0 12px; }
-.label { color: var(--quiet); font-size: .75rem; letter-spacing: .08em; font-weight: 700; margin: 0 0 12px; }
-.shortcuts { display: grid; gap: 8px; }
-.shortcuts button { text-align: start; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--outline); border-radius: 7px; background: var(--surface-raised); padding: 12px 14px; min-height: 52px; font-weight: 650; color: inherit; }
 footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--quiet); font-size: .75rem; line-height: 1.5; margin-top: auto; padding-top: 16px; }
 footer button { color: inherit; background: none; border: 0; padding: 12px 8px; min-width: 48px; min-height: 48px; margin-inline-start: -8px; text-decoration: underline; text-underline-offset: .2em; }
 footer nav { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -52,18 +48,14 @@ button:disabled { opacity: .6; cursor: progress; }
 button:active:not(:disabled) { filter: brightness(.93); }
 @media (hover: hover) {
   .primary:hover:not(:disabled) { background: #414738; }
-  .shortcuts button:hover:not(:disabled) { background: #e7eadf; }
 }
 @media (min-width: 600px) {
-  main { max-width: 52rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "brand label" "title shortcuts" "description shortcuts" "open shortcuts" "notice notice" "footer footer"; gap: 16px 28px; align-content: start; }
+  main { max-width: 36rem; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "title" "description" "open" "notice" "footer"; gap: 16px; align-content: start; }
   .brand { grid-area: brand; margin-bottom: 8px; }
   h1 { grid-area: title; margin: 0; }
   .description { grid-area: description; margin: 0; }
   .primary { grid-area: open; }
   .notice { grid-area: notice; margin: 0; }
-  .divider { display: none; }
-  .label { grid-area: label; margin: 4px 0 0; align-self: end; }
-  .shortcuts { grid-area: shortcuts; align-content: start; }
   footer { grid-area: footer; margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
