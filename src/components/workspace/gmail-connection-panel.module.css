@@ -31,3 +31,14 @@
 .resolution textarea { resize: vertical; }
 .resolution button { justify-self: start; }
 @media (max-width: 600px) { .activity li { align-items: flex-start; flex-direction: column; } .actions > button { width: 100%; } }
+
+/* Suggested applications from flagged emails */
+.suggestions { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 10px; }
+.suggestions > li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; padding: 12px; border: 1px solid #d9dbd2; border-radius: 6px; background: var(--card); }
+.suggestionInclude { display: flex; align-items: center; justify-content: center; min-height: 44px; }
+.suggestionInclude input { width: 18px; height: 18px; accent-color: var(--ink); }
+.suggestionFields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; min-width: 0; }
+.suggestionFields label { display: grid; gap: 4px; font-size: 11px; font-weight: 650; color: var(--quiet); min-width: 0; }
+.suggestionFields input, .suggestionFields select { min-height: 40px; padding: 8px 10px; border: 1px solid #b9bdb0; border-radius: 5px; background: var(--card); color: var(--ink); font: 13px/1.4 var(--font-ui); min-width: 0; }
+.suggestionFields small { grid-column: 1 / -1; color: var(--quiet); font-size: 11px; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .suggestionFields { grid-template-columns: 1fr; } .suggestionFields input, .suggestionFields select { min-height: 44px; font-size: 16px; } }

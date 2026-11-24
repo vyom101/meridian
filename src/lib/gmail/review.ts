@@ -9,10 +9,10 @@ import type { GmailReviewStore } from "./review-store";
 import { gmailReviewContext } from "./review-context";
 
 export type GmailReviewModel = { review(input: { message: GmailMessage; applications: ReviewApplication[] }): Promise<unknown> };
-const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
-const includesTerm = (quote: string, term: string) => new RegExp(`(^|[^a-z0-9])${normalize(term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`, "i").test(normalize(quote));
-const personalEvidence = /\b(your (?:application|assessment|interview|offer|candidacy)|you (?:have been|are (?:invited|selected|shortlisted)|were)|thank you for applying|we (?:would like to )?invite you|offer you)\b/i;
-const stages: Record<StageUpdate["new_stage"], RegExp> = {
+export const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
+export const includesTerm = (quote: string, term: string) => new RegExp(`(^|[^a-z0-9])${normalize(term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`, "i").test(normalize(quote));
+export const personalEvidence = /\b(your (?:application|assessment|interview|offer|candidacy)|you (?:have been|are (?:invited|selected|shortlisted)|were)|thank you for applying|we (?:would like to )?invite you|offer you)\b/i;
+export const stages: Record<StageUpdate["new_stage"], RegExp> = {
   applied: /\b(thank you for applying|(?:your )?application (?:has been |was )?(?:received|submitted|confirmed)|received your application)\b/i,
   oa_received: /\b(assessment|hackerrank|mettl|unstop|take-home|coding test|online test)\b/i,
   interview_scheduled: /\b(interview|calendly|google meet)\b/i,
@@ -20,7 +20,7 @@ const stages: Record<StageUpdate["new_stage"], RegExp> = {
   rejected: /\b(unfortunately|not moving forward|not selected|rejected|unsuccessful)\b/i,
 };
 /** Do not use older quoted/forwarded correspondence as a new stage. */
-function currentBody(body: string) {
+export function currentBody(body: string) {
   return body.split(/\n(?:\s*>|On .{8,250}wrote:|[-_]{2,}[^\n]*(?:Original Message|Forwarded message)|Begin forwarded message:)/i)[0];
 }
 function verify(message: GmailMessage, applications: ReviewApplication[], decision: ReviewDecision): { applicationId: string | null; update: Omit<StageUpdate, "student_id" | "reason" | "gmail_thread_id"> | null; reason: ReviewReason; review: boolean } {

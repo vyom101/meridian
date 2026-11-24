@@ -2,6 +2,7 @@
 
 import { GmailInboxActivity } from "./gmail-inbox-activity";
 import { GmailStatusNotice } from "./gmail-status-notice";
+import { InboxApplicationFinder } from "./inbox-application-finder";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -40,6 +41,8 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
   const router = useRouter();
   const [status, setStatus] = useState<GmailConnectionStatus | null>(null);
   const [loading, setLoading] = useState(true), [pending, setPending] = useState(false), [consent, setConsent] = useState(false);
+  // Keeps the inbox finder (and its result) on screen after its last flagged email is resolved.
+  const [finderUsed, setFinderUsed] = useState(false);
   const [error, setError] = useState(""), [message, setMessage] = useState("");
   const [reviewSummary,setReviewSummary]=useState<GmailReviewSummary|null>(null);
   const [reviewing,setReviewing]=useState(false);
@@ -172,6 +175,7 @@ export function GmailConnectionPanel({applications=[]}:{applications?:GmailResol
     </form>}
     <p className={styles.privacy}>New email text is processed by the configured AI provider. Attachments are excluded; full messages are not saved. Saved updates contain the stage, reason and Gmail reference. Disconnect here to stop tracking; manage Google’s permission separately in your Google account. <Link href="/privacy" className="underline">Privacy policy</Link></p>
     {error && <p className="form-error" role="alert">{error}</p>}{message && <p className={status?.throttled||status?.syncPending||isGmailProgress(status?.lastErrorCode)?styles.progress:"form-success"} role="status">{message}</p>}
+    {status?.connected&&(!!status.flaggedMessageIds?.length||finderUsed)&&<InboxApplicationFinder flaggedIds={status.flaggedMessageIds??[]} onAdded={()=>{setFinderUsed(true);void request().then((value)=>{setStatus(value);latestEvents.current=JSON.stringify(value.recentEvents);}).catch(()=>undefined);router.refresh();}}/>}
     {status?.connected&&flaggedIds.length>0&&<div className={styles.review}>
       <h3>Let AI take another look</h3>
       <p>The reviewer checks up to three flagged emails against your saved companies, roles and linked conversations. Clicking sends each selected email’s sender, subject and text plus those application details to the configured AI provider. Only supported stage changes are saved; full emails and attachments are not stored.</p>

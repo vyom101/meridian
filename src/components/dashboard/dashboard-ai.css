@@ -137,3 +137,8 @@
 .hiring-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .hiring-actions button { min-height: 40px; }
 .hiring-actions button[aria-pressed="true"] { opacity: 1; background: var(--lime); color: var(--ink); }
+
+/* "Applied with this CV?" */
+.cv-track { display: grid; gap: 10px; margin: 12px 0; padding: 14px; border-radius: 8px; background: color-mix(in srgb, var(--lime) 28%, var(--card)); font-size: 13px; }
+.cv-track p { margin: 0; }
+.cv-track-actions { display: flex; flex-wrap: wrap; gap: 8px; }

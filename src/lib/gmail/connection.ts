@@ -8,6 +8,8 @@ export type GmailConnectionStatus = {
   lastErrorCode?: string | null;
   watchRegistered?: boolean;
   throttled?: boolean; syncPending?: boolean;
+  /** The most recent emails still waiting for the student (up to 30), for finding untracked applications. */
+  flaggedMessageIds?: string[];
   recentEvents: { messageId: string; threadId?: string; outcome: string; notification: string | null; applicationId: string | null; createdAt: string }[];
 };
 export type GmailConnectionStore = {

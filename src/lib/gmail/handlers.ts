@@ -9,7 +9,8 @@ import { DASHBOARD_SESSION_COOKIE } from "../dashboard/session";
 import { TrackerError } from "../agents/tracker/errors";
 import type { GmailConnectionService } from "./connection";
 import { beginGmailConsent, exchangeGmailCode, GMAIL_ATTEMPT_COOKIE, readGmailAttempt } from "./oauth";
-import { gmailConnectionService, reviewFlaggedGmail, resolveGmailReview } from "./server";
+import { acceptGmailSuggestion, gmailConnectionService, reviewFlaggedGmail, resolveGmailReview, suggestGmailApplications } from "./server";
+import { acceptSuggestionSchema } from "./suggest-store";
 import { isGmailProgress } from "./readiness";
 import { boundedJson } from "./http";
 import { reviewRequestSchema } from "./review-contracts";
@@ -26,7 +27,7 @@ function errorResponse(error: unknown) {
   return NextResponse.json({ error: { code: "GMAIL_UNAVAILABLE", message: "Gmail could not be checked. Retry shortly or reconnect your inbox." } }, { status: 503, headers: noStore });
 }
 
-export function createGmailHandlers(deps: { config?: () => AuthConfig; requireSession?: () => Promise<WorkspaceAccount>; service?: () => GmailConnectionService; exchangeCode?: typeof exchangeGmailCode; verifyIdentity?: typeof verifyGoogleIdToken; reviewer?: typeof reviewFlaggedGmail;resolver?:typeof resolveGmailReview } = {}) {
+export function createGmailHandlers(deps: { config?: () => AuthConfig; requireSession?: () => Promise<WorkspaceAccount>; service?: () => GmailConnectionService; exchangeCode?: typeof exchangeGmailCode; verifyIdentity?: typeof verifyGoogleIdToken; reviewer?: typeof reviewFlaggedGmail; suggester?: typeof suggestGmailApplications; accepter?: typeof acceptGmailSuggestion;resolver?:typeof resolveGmailReview } = {}) {
   const config = deps.config ?? readAuthConfig;
   const service = deps.service ?? gmailConnectionService;
   const exchangeCode = deps.exchangeCode ?? exchangeGmailCode;
@@ -49,6 +50,16 @@ export function createGmailHandlers(deps: { config?: () => AuthConfig; requireSe
       const parsed=reviewRequestSchema.safeParse(await boundedJson(request,2048));
       if(!parsed.success)throw new TrackerError("GMAIL_REVIEW_INPUT","Choose up to three flagged emails and agree to AI review.");
       return (deps.reviewer??reviewFlaggedGmail)(account.userId,parsed.data.messageIds);
+    }),
+    suggest:(request:Request)=>run(request,async(account)=>{
+      const parsed=reviewRequestSchema.safeParse(await boundedJson(request,2048));
+      if(!parsed.success)throw new TrackerError("GMAIL_REVIEW_INPUT","Choose up to three flagged emails and agree to AI review.");
+      return (deps.suggester??suggestGmailApplications)(account.userId,parsed.data.messageIds);
+    }),
+    accept:(request:Request)=>run(request,async(account)=>{
+      const parsed=acceptSuggestionSchema.safeParse(await boundedJson(request,2048));
+      if(!parsed.success)throw new TrackerError("GMAIL_REVIEW_INPUT","Check the company, role and stage, then add it again.");
+      return (deps.accepter??acceptGmailSuggestion)(account.userId,parsed.data);
     }),
     resolve:(request:Request)=>run(request,async(account)=>{
       const parsed=gmailResolutionSchema.safeParse(await boundedJson(request,4096));

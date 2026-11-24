@@ -12,6 +12,9 @@ import { createGmailReviewModel } from "./review-model";
 import { createGmailReviewService } from "./review";
 import { createGmailReviewStore } from "./review-store";
 import { createGmailResolutionStore } from "./resolution-store";
+import { createGmailSuggestionService } from "./suggest";
+import { createGmailSuggestionModel } from "./suggest-model";
+import { createGmailSuggestionStore } from "./suggest-store";
 
 function required(name: string) {
   const value = process.env[name];
@@ -38,6 +41,21 @@ export async function reviewFlaggedGmail(studentId: string, messageIds: string[]
     decrypt:(token,id)=>decryptGmailRefreshToken(token,id,required("GMAIL_TOKEN_ENCRYPTION_KEY")),
     model:createGmailReviewModel(createPlacementChatModel({...settings,apiKey:required(settings.keyName)})),
   }).run(studentId,messageIds);
+}
+/** Reads up to three flagged emails and proposes the applications they show. Saves nothing. */
+export async function suggestGmailApplications(studentId: string, messageIds: string[]) {
+  const settings = readAgentModelConfig("tracker");
+  const suggestions = createGmailSuggestionStore(getDb());
+  return createGmailSuggestionService({
+    store: createGmailReviewStore(getDb()),
+    client: createGmailClient({ clientId: required("GOOGLE_CLIENT_ID"), clientSecret: required("GOOGLE_CLIENT_SECRET") }),
+    decrypt: (token, id) => decryptGmailRefreshToken(token, id, required("GMAIL_TOKEN_ENCRYPTION_KEY")),
+    model: createGmailSuggestionModel(createPlacementChatModel({ ...settings, apiKey: required(settings.keyName) })),
+    tracked: (id) => suggestions.tracked(id),
+  }).run(studentId, messageIds);
+}
+export async function acceptGmailSuggestion(studentId: string, value: unknown) {
+  return createGmailSuggestionStore(getDb()).accept(studentId, value);
 }
 export async function resolveGmailReview(studentId:string,value:unknown) {
   return createGmailResolutionStore(getDb()).resolve(studentId,value);

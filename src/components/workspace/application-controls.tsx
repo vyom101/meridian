@@ -78,3 +78,41 @@ export function ManualApplicationForm() {
   }
   return <details className="manual-application"><summary><Plus aria-hidden="true" />Add an application you found elsewhere</summary><form onSubmit={submit} aria-busy={pending}><p>Paste a real job description to save the role or record an application you have already submitted.</p><fieldset disabled={pending} className="form-grid"><legend className="sr-only">Application details</legend><label>Company<input name="companyName" required maxLength={200} /></label><label>Role title<input name="title" required maxLength={200} /></label><label>Company website domain <span>Optional; for example acme.com</span><input name="companyDomain" maxLength={253} autoCapitalize="none" spellCheck={false} /></label><label>Original job URL <span>Optional</span><input name="sourceUrl" type="url" maxLength={2000} placeholder="https://…" /></label><label>Location <span>Optional</span><input name="location" maxLength={200} /></label><label>Work policy<select name="workPolicy" defaultValue=""><option value="">Not stated</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option></select></label><label className="form-wide">Job description<textarea name="description" required minLength={20} maxLength={30000} rows={5} /></label><label>Current stage<select name="stage" defaultValue="saved"><option value="saved">Saved — I have not applied</option><option value="applied">Applied — I have submitted it</option></select></label><label>Application route<select name="appliedVia" defaultValue="direct_portal"><option value="direct_portal">Employer / job portal</option><option value="college_tpo">College placement team</option><option value="cold_outreach">Direct outreach</option></select></label></fieldset>{error && <p className="form-error" role="alert">{error}</p>}{message && <p className="form-success" role="status">{message}</p>}<button type="submit" className="primary-button" disabled={pending}>{pending ? "Saving…" : "Add to my applications"}<ArrowUpRight aria-hidden="true" /></button></form></details>;
 }
+
+/**
+ * Shown with a generated CV: records the role in the student's tracker together with this
+ * exact CV, so a downloaded CV never leaves the application untracked.
+ */
+export function TrackWithCv({ jobId, resume, onTracked }: { jobId: string; resume: TailoredCv; onTracked?: () => void }) {
+  const router = useRouter();
+  const [state, setState] = useState<{ stage: ApplicationStage; applicationId: string; cvAttached: boolean } | null>(null);
+  const [pending, setPending] = useState<"applied" | "saved" | null>(null);
+  const [error, setError] = useState("");
+  async function track(stage: "applied" | "saved") {
+    if (pending) return;
+    setPending(stage); setError("");
+    try {
+      const application = await workspaceRequest("/api/workspace/applications", "POST", { jobId, stage, appliedVia: "direct_portal" });
+      if (typeof application.applicationId !== "string") throw new Error("The application could not be identified. Please retry.");
+      let cvAttached = true;
+      // The role is tracked even if this CV can't be attached (for example after the role was renamed).
+      try { await workspaceRequest("/api/workspace/applications/" + encodeURIComponent(application.applicationId) + "/cv", "POST", { resume }); }
+      catch { cvAttached = false; }
+      setState({ stage: application.stage, applicationId: application.applicationId, cvAttached });
+      onTracked?.(); router.refresh();
+    } catch (failure) { setError(failure instanceof Error ? failure.message : "The role could not be added to your applications."); }
+    finally { setPending(null); }
+  }
+  if (state) return <div className="cv-track" role="status">
+    <p><strong>{state.stage === "applied" ? "Added as applied." : state.stage === "saved" ? "Saved to your applications." : `Already in your applications at the ${stageLabels[state.stage]} stage.`}</strong> {state.cvAttached ? "This CV is attached to it." : "Attach a CV from the application page."}{state.stage === "saved" ? " Mark it applied there once you send it." : " Email updates from this company can now update it."}</p>
+    <a className="text-action" href={`/dashboard/student/applications/${state.applicationId}`}>Open application<ArrowUpRight aria-hidden="true" /></a>
+  </div>;
+  return <div className="cv-track">
+    <p><strong>Applied with this CV?</strong> Add it to your applications so its stages, reminders and emails stay in one place.</p>
+    <div className="cv-track-actions">
+      <button type="button" className="primary-button" disabled={!!pending} onClick={() => void track("applied")}>{pending === "applied" ? "Adding…" : "I applied with this CV"}</button>
+      <button type="button" className="subtle-button" disabled={!!pending} onClick={() => void track("saved")}>{pending === "saved" ? "Saving…" : "Save for later"}</button>
+    </div>
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </div>;
+}
