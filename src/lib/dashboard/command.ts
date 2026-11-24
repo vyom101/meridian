@@ -7,6 +7,7 @@ import { CvGenerationError, GithubApiError } from "../agents/cv-generator/errors
 import { ScoutError } from "../agents/scout/errors";
 import type { ScoutCard } from "../agents/scout/schemas";
 import { isCombinedScoutQuery, type CombinedScoutResult } from "../agents/scout/combined-schemas";
+import { outreachLabels, stageLabels } from "./presentation";
 import { formatCombinedScoutResult, scoutCompanyItem, scoutContactItem, scoutResultSources, scoutUnverifiedItems } from "../agents/scout/presentation";
 import type { UnverifiedScoutLead } from "../agents/scout/unverified";
 import type { RelatedCompany } from "../agents/scout/companies";
@@ -110,7 +111,9 @@ export const isFollowUpRequest = (text: string) => {
 const followUpSchema = z.strictObject({ request: z.string().trim().min(1).max(2000) });
 const contains = (value: string | null | undefined, term: string) => (value ?? "").toLowerCase().includes(term.toLowerCase());
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-const label = (value: string | null | undefined) => value?.replaceAll("_", " ") ?? "Not recorded";
+// Stored values (oa_received, direct_off_campus, jd_shared…) are shown with the dashboard's own words.
+const readable: Record<string, string> = { ...stageLabels, ...outreachLabels, on_campus_tpo: "Campus", direct_off_campus: "Direct" };
+const label = (value: string | null | undefined) => value ? readable[value] ?? value.replaceAll("_", " ") : "Not recorded";
 const word = (text: string, term: string) => new RegExp(`(?:^|[^a-z0-9])${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^a-z0-9])`, "i").test(text);
 
 function matchDetail(match?: JobMatch): string {
@@ -124,7 +127,7 @@ function matchDetail(match?: JobMatch): string {
 export function parseDemoDashboardIntent(text: string, snapshot: DashboardSnapshot): DashboardIntent {
   const intent = blankIntent();
   const query = text.toLowerCase();
-  intent.action = isCv(text) ? "cv" : /\b(?:outreach|relationship|campus partnership)\b/.test(query) ? "outreach" : /\b(?:candidates|applicants|students|cohort|shortlist)\b/.test(query) ? "candidates" : hasAlumniRequest(query) || /\b(?:contacts?|recruiters?|founders?)\b/.test(query) ? "contacts" : /\b(?:applications?|interviews?|assessments?|offers?|rejected|saved)\b/.test(query) ? "applications" : /\b(?:roles?|jobs?|opportunities|startups?|companies)\b/.test(query) ? "opportunities" : "summary";
+  intent.action = isCv(text) ? "cv" : /\b(?:outreach|relationships?|campus partnerships?)\b/.test(query) ? "outreach" : /\b(?:candidates|applicants|students|cohort|shortlist)\b/.test(query) ? "candidates" : hasAlumniRequest(query) || /\b(?:contacts?|recruiters?|founders?)\b/.test(query) ? "contacts" : /\b(?:applications?|interviews?|assessments?|offers?|rejected|saved)\b/.test(query) ? "applications" : /\b(?:roles?|jobs?|opportunities|startups?|companies)\b/.test(query) ? "opportunities" : "summary";
   if (/\boffers?\b/.test(query)) intent.stage = "offer_received";
   else if (/\b(?:reject\w*|not selected)\b/.test(query)) intent.stage = "rejected";
   else if (/\binterviews?\b/.test(query)) intent.stage = "interview_scheduled";
@@ -181,11 +184,11 @@ export function queryDashboardSnapshot(snapshot: DashboardSnapshot, intent: Dash
       const skills = new Set([...(intent.verifiedCodeOnly ? [] : row.skills), ...row.projects.flatMap((project) => project.technologies)].map(canonicalTechnology));
       return intent.terms.every((term) => skills.has(canonicalTechnology(term)));
     };
-    return result("candidates", "Matching students", snapshot.students.filter((row) => (!intent.verifiedCodeOnly || row.projects.length > 0) && (intent.minCgpa === null || (row.cgpa !== null && row.cgpa >= intent.minCgpa)) && matchesSkills(row) && matchingApplications(row.id)).map((row) => ({ id: row.id, title: row.fullName, subtitle: row.collegeName, detail: `${row.skills.join(", ") || "Skills not recorded"} · ${row.projects.length} saved public ${row.projects.length === 1 ? "repository" : "repositories"}`, badge: row.cgpa === null ? "CGPA not recorded" : `${row.cgpa} CGPA` })));
+    return result("candidates", "Matching students", snapshot.students.filter((row) => (!intent.verifiedCodeOnly || row.projects.length > 0) && (intent.minCgpa === null || (row.cgpa !== null && row.cgpa >= intent.minCgpa)) && matchesSkills(row) && matchingApplications(row.id)).map((row) => ({ id: row.id, title: row.fullName, subtitle: row.collegeName, detail: `${row.skills.join(", ") || "Skills not recorded"} · ${row.projects.length} saved public ${row.projects.length === 1 ? "repository" : "repositories"}`, badge: row.cgpa === null ? "CGPA not recorded" : `${row.cgpa.toFixed(2)} CGPA` })));
   }
   if (intent.action === "outreach") return result("outreach", "College relationships", snapshot.outreach.filter((row) => (!intent.outreachStage || row.stage === intent.outreachStage) && matchesCompany(row.companyName)).map((row) => ({ id: row.id, title: row.companyName, subtitle: row.collegeName, detail: `${label(row.stage)} · ${row.contactName ?? "Contact not recorded"}`, badge: label(row.stage) })));
   if (intent.action === "help") return { kind: "help", title: "Ask about your dashboard", message: "Try applications by stage, roles by location and technology, alumni contacts, or a CV for a selected role.", mode: snapshot.mode, items: [] };
-  return result("summary", "Placement overview", stages.map((stage) => ({ id: stage, title: label(stage), subtitle: `${snapshot.applications.filter((row) => row.stage === stage).length} applications`, detail: snapshot.role === "student" ? "Your saved pipeline" : snapshot.role === "tpo" ? "Your college cohort" : "Applicants to your company" })));
+  return result("summary", "Placement overview", stages.map((stage) => ({ id: stage, title: label(stage), subtitle: (() => { const count = snapshot.applications.filter((row) => row.stage === stage).length; return `${count} application${count === 1 ? "" : "s"}`; })(), detail: snapshot.role === "student" ? "Your saved pipeline" : snapshot.role === "tpo" ? "Your college cohort" : "Applicants to your company" })));
 }
 
 export function createDashboardCommandService(dependencies: CommandDependencies) {

@@ -1,0 +1,30 @@
+.page { display: grid; gap: 36px; padding: 32px 0 48px; max-width: 920px; }
+.intro h1 { font-family: var(--font-display); font-size: clamp(40px, 6vw, 68px); font-weight: 400; line-height: 1.02; margin: 0 0 14px; }
+.intro p { max-width: 62ch; color: var(--quiet); margin: 0; }
+.panel { border-top: 1px solid var(--ink); padding-top: 20px; display: grid; gap: 18px; }
+.panel h2 { font-size: 22px; font-weight: 750; letter-spacing: -.025em; margin: 0; }
+.panel form { display: grid; gap: 16px; }
+.panel form > button { justify-self: start; }
+.companyPicker { display: grid; gap: 10px; }
+.companyList { list-style: none; margin: 0; padding: 0; border: 1px solid #b9bdb0; border-radius: 5px; background: var(--card); }
+.companyList button { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 10px 12px; text-align: start; font-size: 13px; }
+.companyList button:hover, .companyList button:focus-visible { background: #e7eadf; }
+.companyList span { color: var(--quiet); font-size: 12px; }
+.companyList li + li { border-top: 1px solid #d9dbd2; }
+.created { display: grid; gap: 10px; padding: 14px; border-radius: 6px; background: #e4eccf; font-size: 13px; }
+.created p { margin: 0; }
+.linkRow { display: flex; gap: 10px; flex-wrap: wrap; }
+.linkRow input { flex: 1 1 320px; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid #b9bdb0; border-radius: 5px; background: var(--card); font: 13px/1.5 var(--font-ui); }
+.listHeading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid #d9dbd2; }
+.list li > div:first-child { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.list li > div:first-child span { color: var(--quiet); font-size: 12px; }
+.rowActions { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+.status { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #e8e0f0; color: #514560; white-space: nowrap; }
+.status[data-status="accepted"] { background: #e4eccf; color: #405a1d; }
+.status[data-status="expired"] { background: #ecebe6; color: var(--quiet); }
+@media (max-width: 640px) {
+  .list li { flex-direction: column; align-items: flex-start; }
+  .rowActions :global(.text-action) { min-height: 44px; }
+}

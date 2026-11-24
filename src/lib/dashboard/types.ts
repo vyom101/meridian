@@ -36,7 +36,8 @@ export type DashboardActivity = { id: string; title: string; detail: string; cre
 export type DashboardSnapshot = {
   role: DashboardRole; mode: DashboardMode;
   revision?: string;
-  viewer: { id: string; fullName: string; collegeName: string; companyId: string | null };
+  /** isAdmin: the signed-in email is listed in ADMIN_EMAILS (may invite placement officers and companies). */
+  viewer: { id: string; fullName: string; collegeName: string; companyId: string | null; isAdmin?: boolean };
   applications: DashboardApplication[]; jobs: DashboardJob[]; students: DashboardStudent[];
   /** Proactive brief derived from these authorized records. */
   digest?: import("./digest").DashboardDigest;

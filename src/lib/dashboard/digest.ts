@@ -2,6 +2,7 @@ import { sameAlumniCollege } from "../agents/scout/college";
 import { assessJob, fitLabelText, setAsideSummary, type FitLabel } from "../preferences/evaluate";
 import { hasPreferences } from "../preferences/schema";
 import type { DashboardSnapshot } from "./types";
+import { parseCompanyDecision } from "../company-pipeline/decisions";
 
 /**
  * A proactive daily brief built only from the already-authorized snapshot (and,
@@ -31,6 +32,16 @@ function studentDigest(snapshot: DashboardSnapshot, schedule: StudentSchedule[],
   const items: DigestItem[] = [];
   const mine = snapshot.applications.filter((row) => row.studentId === snapshot.viewer.id);
   const byId = new Map(mine.map((row) => [row.id, row]));
+  // News from a recruiter comes first: their decision this week, with their note.
+  const decided = new Set<string>();
+  for (const application of mine) {
+    const decision = parseCompanyDecision(application.reason, application.companyName, application.stage);
+    const updated = time(application.updatedAt);
+    if (!decision || updated === null || now - updated > 7 * DAY) continue;
+    decided.add(application.id);
+    const news = { offer_received: { kind: "offer", title: `Offer from ${application.companyName}` }, interview_scheduled: { kind: "interview", title: `${application.companyName} invited you to interview` }, oa_received: { kind: "assessment", title: `Assessment from ${application.companyName}` }, rejected: { kind: "follow_up", title: `${application.companyName} isn't moving forward` } }[application.stage as "offer_received" | "interview_scheduled" | "oa_received" | "rejected"];
+    items.push({ id: `company:${application.id}`, kind: news.kind as DigestItem["kind"], title: news.title, detail: `${application.jobTitle}${decision.note ? ` · "${decision.note}"` : ""}. Updated by the company on ${day(updated)}.`, href: applicationHref(application.id) });
+  }
   for (const entry of schedule) {
     const application = byId.get(entry.applicationId);
     if (!application) continue;
@@ -43,6 +54,7 @@ function studentDigest(snapshot: DashboardSnapshot, schedule: StudentSchedule[],
   }
   const scheduledInterviews = new Set(items.filter((item) => item.kind === "interview").map((item) => item.id.split(":")[1]));
   for (const application of mine) {
+    if (decided.has(application.id)) continue;
     if (application.stage === "oa_received")
       items.push({ id: `assessment:${application.id}`, kind: "assessment", title: `Assessment pending · ${application.companyName}`, detail: `${application.jobTitle} has an assessment recorded. Complete it before the invitation expires.`, href: applicationHref(application.id) });
     else if (application.stage === "interview_scheduled" && !scheduledInterviews.has(application.id))
@@ -104,8 +116,15 @@ function companyDigest(snapshot: DashboardSnapshot, now: number): DigestItem[] {
   const items: DigestItem[] = [];
   const recent = snapshot.applications.filter((row) => row.stage === "applied" && within(time(row.updatedAt), now - 7 * DAY, now));
   if (recent.length) items.push({ id: "new", kind: "pipeline", title: `${plural(recent.length, "new application")} this week`, detail: [...new Set(recent.map((row) => row.jobTitle))].slice(0, 3).join(", "), href: "#candidates" });
+  // Candidates who applied over a week ago and still have no decision from the company.
+  const waiting = snapshot.applications.filter((row) => row.stage === "applied" && (time(row.updatedAt) ?? now) <= now - 7 * DAY && time(row.updatedAt) !== null);
+  if (waiting.length) items.push({ id: "waiting", kind: "follow_up", title: `${plural(waiting.length, "candidate")} waiting over a week for a decision`, detail: `${waiting.slice(0, 3).map((row) => `${row.studentName} (${row.jobTitle})`).join(", ")}${waiting.length > 3 ? ` and ${waiting.length - 3} more` : ""}. Send an assessment, invite to interview or let them know.`, href: "#candidates" });
   const interviews = snapshot.applications.filter((row) => row.stage === "interview_scheduled");
   if (interviews.length) items.push({ id: "interviews", kind: "interview", title: `${plural(interviews.length, "candidate")} at the interview stage`, detail: "Review their saved repositories before each conversation.", prompt: "Show interview stages" });
+  // The company's own open postings that nobody has applied to yet.
+  const applied = new Set(snapshot.applications.map((row) => row.jobId));
+  for (const job of snapshot.jobs.filter((row) => row.source === "Company posting" && row.isOpen !== false && !applied.has(row.id)).slice(0, 2))
+    items.push({ id: `no_applicants:${job.id}`, kind: "role", title: `No applicants yet · ${job.title}`, detail: "Share it with your campus contacts, or check its description and apply link.", href: "#roles" });
   for (const row of snapshot.outreach.filter((entry) => entry.stage === "contacted" || entry.stage === "jd_shared").slice(0, 2))
     items.push({ id: `pipeline:${row.id}`, kind: "pipeline", title: `Next step with ${row.collegeName}`, detail: row.stage === "contacted" ? "The college has been contacted. Share the job description to move forward." : "The job description is shared. Agree on drive dates next.", href: "#outreach" });
   return items;

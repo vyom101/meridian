@@ -27,6 +27,19 @@ describe("student daily brief", () => {
     expect(digest.items[3]).toMatchObject({ prompt: "Tailor my CV for Role high" });
   });
 
+  it("leads with a company's decision from this week, with the recruiter's note", () => {
+    const digest = buildDashboardDigest(snapshot({ applications: [
+      application("offer", { stage: "offer_received", reason: "Acme made you an offer. Note: Welcome aboard!", updatedAt: ago(2) }),
+      application("old", { stage: "interview_scheduled", companyName: "Beta", reason: "Beta invited you to interview.", updatedAt: ago(9) }),
+      application("self", { stage: "oa_received", companyName: "Gamma", reason: "Updated by you: oa received.", updatedAt: ago(1) }),
+    ] }), [], now);
+    expect(digest.items[0]).toMatchObject({ kind: "offer", title: "Offer from Acme", href: "/dashboard/student/applications/offer" });
+    expect(digest.items[0].detail).toContain('"Welcome aboard!"');
+    // Older company news and the student's own updates stay ordinary reminders.
+    expect(digest.items.map((item) => item.title)).toContain("Interview stage · Beta");
+    expect(digest.items.map((item) => item.title)).toContain("Assessment pending · Gamma");
+  });
+
   it("suggests an alumni search when a quiet application has no known alumnus", () => {
     const digest = buildDashboardDigest(snapshot({ applications: [application("c", { updatedAt: ago(15) })], contacts: [contact({ alumniCollegeName: "Another College" })] }), [], now);
     expect(digest.items).toEqual([expect.objectContaining({ kind: "follow_up", prompt: "Find alumni from my college at Acme" })]);
@@ -68,5 +81,14 @@ describe("placement and company briefs", () => {
     const digest = buildDashboardDigest(snapshot({ role: "company", applications: [application("1", {}), application("2", { stage: "interview_scheduled" })],
       outreach: [{ id: "o", collegeName: "SFIT", companyId: "acme", companyName: "Acme", contactName: null, tpoName: null, stage: "jd_shared", notes: null }] }), [], now);
     expect(digest.items.map((item) => item.title)).toEqual(["1 new application this week", "1 candidate at the interview stage", "Next step with SFIT"]);
+  });
+
+  it("flags candidates waiting over a week and open postings nobody has applied to", () => {
+    const digest = buildDashboardDigest(snapshot({ role: "company",
+      applications: [application("w1", { updatedAt: ago(9), studentName: "Ravi" }), application("w2", { updatedAt: ago(12), studentName: "Meera", jobTitle: "Data Intern" }), application("fresh", {})],
+      jobs: [job("job-w1", 1, { title: "Backend Intern", source: "Company posting" }), job("lonely", 1, { title: "Design Intern", source: "Company posting" }), job("closed", 1, { title: "Old Role", source: "Company posting", isOpen: false }), job("feed", 1, { title: "Feed Role", source: "Jooble" })],
+    }), [], now);
+    expect(digest.items.map((item) => item.title)).toEqual(["1 new application this week", "2 candidates waiting over a week for a decision", "No applicants yet · Design Intern"]);
+    expect(digest.items[1].detail).toContain("Ravi (Backend Intern), Meera (Data Intern)");
   });
 });

@@ -57,6 +57,7 @@ Placement is a single Next.js application with separate **Student**, **Placement
 ### Placement officer workspace
 
 - View students from the assigned college who have opted into sharing.
+- See **Your students**: one row per sharing student with CGPA, graduation year, applications, furthest stage, last activity and a status. Filters pick out students who need a check-in (no applications, only saved roles, no update in 14+ days, or not selected so far), those with offers and those with no applications; search by name or skill, sort by inactivity, CGPA or applications, open a row for skills and applications, and download the current view as a spreadsheet-safe CSV.
 - Inspect current application funnels, relevant stage transitions, upcoming campus deadlines and stale application activity.
 - Filter candidates by saved skills, CGPA and repository evidence.
 - Rank authorized candidates against a saved role using local semantic embeddings alongside explicit skill evidence.
@@ -70,6 +71,8 @@ Placement is a single Next.js application with separate **Student**, **Placement
 - Access only the company assigned through an administrator invitation.
 - Create and edit company-authored direct job postings, then open or close them to applications.
 - View submitted applicants to the company's own roles.
+- Record the next step for an applicant: **Send assessment**, **Invite to interview**, **Make an offer** or **Not selected**, with an optional note (up to 300 characters). The student's application stage changes at once, the stage history records the company as the source, and for a week the student's brief leads with the news and the note. Only submitted applications to the company's own roles can be decided on; saving or applying stays the student's own action.
+- See a recruiter brief: new applications this week, candidates waiting over a week for a decision, candidates at the interview stage, open company postings with no applicants yet and next steps with colleges.
 - Filter and match candidates using their authorized skills and public repository evidence.
 - View relevant campus drives and relationships with colleges.
 - Prepare supported relationship updates through the same reviewed assistant flow.
@@ -232,6 +235,7 @@ Set `DASHBOARD_DEMO_ENABLED=true` only for an isolated development preview under
 | `DASHBOARD_SESSION_SECRET` | Random session-signing secret of at least 32 bytes |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google web OAuth client |
 | `DASHBOARD_DEMO_ENABLED` | Development-only fictional preview flag |
+| `ADMIN_EMAILS` | Comma-separated Google emails allowed to open `/admin` and invite placement officers and company representatives |
 
 ### AI routing
 
@@ -299,7 +303,11 @@ Generate a Gmail encryption key with `randomBytes(32).toString('base64')`. Prese
 
 Sessions are signed, server-revocable cookies that last 30 days. A signed-in visitor to `/` is sent to their dashboard, or to `/onboarding` if the profile isn't finished.
 
-New Google accounts become students. Public registration cannot choose a privileged role. Administrators issue single-use, email-bound invitations through the existing CLI:
+New Google accounts become students. Public registration cannot choose a privileged role. Administrators issue single-use, email-bound invitations.
+
+**From the website:** signed-in accounts whose email is in `ADMIN_EMAILS` see **Invite people** in their dashboard menu, which opens `/admin`. There they choose the person's Google email, the role (placement officer or company representative, with a company search for the latter), the college and how long the link works (1, 3 or 7 days). The link is shown once to copy and send yourself; the app doesn't email it. Recent invitations are listed as waiting, accepted or expired, and a waiting one can be cancelled. Everyone else gets a 404 at `/admin`, and its API refuses requests from other sites.
+
+**From the command line**, with the same rules:
 
 ```sh
 npm run account:invite -- --help

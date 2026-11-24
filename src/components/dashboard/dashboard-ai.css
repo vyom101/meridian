@@ -126,3 +126,14 @@
 /* Resume studio: each GitHub project reads as its own block. */
 .profile-projects { display: grid; gap: 14px; }
 .profile-projects > div > span { display: block; margin-top: 4px; line-height: 1.6; }
+.sidebar-admin { display: flex; align-items: center; min-height: 44px; margin-top: 14px; font-size: 13px; font-weight: 650; color: var(--lime); }
+
+/* Recruiter: next step for an applicant */
+.hiring-decision { display: grid; gap: 10px; padding: 12px 0; }
+.hiring-decision > p { margin: 0; }
+.hiring-note { display: grid; gap: 5px; font-size: 12px; font-weight: 650; }
+.hiring-note span { color: var(--quiet); font-weight: 500; }
+.hiring-note input { min-height: 44px; padding: 10px 12px; border: 1px solid #b9bdb0; border-radius: 5px; background: var(--card); font: 13px/1.5 var(--font-ui); }
+.hiring-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.hiring-actions button { min-height: 40px; }
+.hiring-actions button[aria-pressed="true"] { opacity: 1; background: var(--lime); color: var(--ink); }

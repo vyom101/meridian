@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "../../db/client";
 import { requireWorkspaceSession, readCurrentAccount } from "../auth/server";
+import { isAdminEmail } from "../admin/invitations";
 import { demoSnapshot } from "./demo";
 import { buildDashboardDigest } from "./digest";
 import { DashboardError } from "./read-model";
@@ -34,7 +35,8 @@ export async function loadDashboard(role: DashboardRole): Promise<DashboardSnaps
   try {
     const account = await requireWorkspaceSession();
     if (!account.profileComplete) throw new DashboardError("PROFILE_REQUIRED", "Complete your profile before opening your workspace.", 409);
-    return loadDashboardSession(role, { userId: account.userId, ...(account.companyId ? { companyId: account.companyId } : {}) });
+    const snapshot = await loadDashboardSession(role, { userId: account.userId, ...(account.companyId ? { companyId: account.companyId } : {}) });
+    return isAdminEmail(account.email) ? { ...snapshot, viewer: { ...snapshot.viewer, isAdmin: true } } : snapshot;
   } catch (error) {
     if (error instanceof DashboardError) throw error;
     throw new DashboardError("DASHBOARD_UNAVAILABLE", "Your saved workspace could not be loaded. Check the database connection and retry.", 503);

@@ -1,0 +1,35 @@
+.controls { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+.controls > :first-child { flex: 1 1 220px; }
+.empty { color: var(--quiet); font-size: 13px; margin: 8px 0 0; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list > li { border-bottom: 1px solid #d9dbd2; }
+.student > summary {
+  display: grid; grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(90px, 1fr)) minmax(120px, auto) 20px;
+  align-items: center; gap: 14px; padding: 14px 0; cursor: pointer; list-style: none;
+}
+.student > summary::-webkit-details-marker { display: none; }
+.student > summary:hover { background: #f1f2ea; }
+.identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.identity strong { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.identity small, .fact small { display: block; color: var(--quiet); font-size: 11px; }
+.fact { font-size: 13px; min-width: 0; }
+.status { justify-self: start; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #e4e7d5; color: var(--ink); white-space: nowrap; }
+.status[data-status="offer"] { background: var(--lime); }
+.status[data-status="none"], .status[data-status="quiet"], .status[data-status="saved_only"], .status[data-status="not_selected"] { background: #f5dfd5; color: #8a3624; }
+.chevron { width: 16px; height: 16px; transition: transform .15s ease; }
+.student[open] .chevron { transform: rotate(180deg); }
+.detail { display: grid; gap: 8px; padding: 0 0 16px 44px; font-size: 12px; color: var(--quiet); }
+.detail p { margin: 0; overflow-wrap: anywhere; }
+.detail strong { color: var(--ink); margin-right: 6px; }
+.applications { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+.applications li { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--ink); }
+.footnote { color: var(--quiet); font-size: 11px; margin: 12px 0 0; }
+@media (max-width: 760px) {
+  .controls > * { flex: 1 1 100%; }
+  .student > summary { position: relative; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .identity { grid-column: 1 / -1; padding-right: 28px; }
+  .chevron { position: absolute; top: 24px; right: 0; }
+  .status { grid-column: 1 / -1; }
+  .detail { padding-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
