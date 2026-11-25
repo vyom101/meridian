@@ -11,6 +11,7 @@ import type { ApplicationStage } from "@/lib/dashboard/types";
 import type { CampusDrive, CampusRelationship, CampusWorkspace } from "@/lib/campus/types";
 import { publicSourceUrlSchema } from "@/lib/workspace/schemas";
 import { DriveForm, driveLabels, NewDrive, RelationshipForm } from "./campus-forms";
+import { DriveRequestDecision, DriveRequestForm } from "./drive-request";
 import styles from "./campus.module.css";
 
 function safeUrl(value: string | null) { return value && publicSourceUrlSchema.safeParse(value).success ? value : null; }
@@ -63,6 +64,7 @@ export function CampusWorkspacePanel({ role, onAsk }: { role: CampusWorkspace["r
       {loading && !workspace && <p className={styles.loading} role="status">Loading saved campus records…</p>}
       {workspace && <>
         {role === "student" && <p className={`form-help ${styles.toolbar}`}>You can view your college’s drives without enabling college sharing. Your sharing preference controls whether your private application progress appears for your placement team.</p>}
+        {role === "company" && <details className={styles.editor}><summary><Plus aria-hidden="true" />Ask a college for a campus drive</summary><DriveRequestForm workspace={workspace} onSaved={saved} /></details>}
         {role === "tpo" && <><NewDrive workspace={workspace} onSaved={saved} />{!workspace.companies.length && <div className="form-notice">Discover a real company through the assistant first, then refresh this section to create a drive.</div>}</>}
         {workspace.drives.length ? <div className={styles.list}>{workspace.drives.map((drive) => <DriveRecord key={drive.id} drive={drive} workspace={workspace} onSaved={saved} onAsk={onAsk} />)}</div> : <EmptyState title="No campus drives yet">{role === "student" ? "Your college’s published drives will appear here when the placement team adds them." : role === "tpo" ? "Create a drive from a real employer’s description to make it available to your students." : "Drives arranged by college placement teams for your company will appear here."}</EmptyState>}
       </>}
@@ -76,10 +78,17 @@ export function CampusWorkspacePanel({ role, onAsk }: { role: CampusWorkspace["r
   </div>;
 }
 
+/** A company's request reads as a request on both sides until the college opens or declines it. */
+function driveStatusLabel(drive: CampusDrive, role: CampusWorkspace["role"]) {
+  if (drive.requestedByCompany && drive.status === "draft") return role === "company" ? "Waiting for the college" : `Requested by ${drive.companyName}`;
+  if (drive.requestedByCompany && drive.status === "cancelled") return "Declined";
+  return driveLabels[drive.status];
+}
+
 function DriveRecord({ drive, workspace, onSaved, onAsk }: { drive: CampusDrive; workspace: CampusWorkspace; onSaved: () => Promise<void>; onAsk: AskAssistant }) {
   const applyUrl = safeUrl(drive.applicationUrl), sourceUrl = safeUrl(drive.sourceUrl);
   return <details className={styles.record}>
-    <summary><div className={styles.identity}><strong>{drive.title}</strong><span>{drive.companyName} · {workspace.role === "company" ? drive.collegeName : [drive.location, drive.workPolicy].filter(Boolean).join(" · ") || "Location to be confirmed"}</span></div><div className={styles.summaryEnd}><span className={styles.status} data-status={drive.status}>{driveLabels[drive.status]}</span><ChevronDown aria-hidden="true" /></div></summary>
+    <summary><div className={styles.identity}><strong>{drive.title}</strong><span>{drive.companyName} · {workspace.role === "company" ? drive.collegeName : [drive.location, drive.workPolicy].filter(Boolean).join(" · ") || "Location to be confirmed"}</span></div><div className={styles.summaryEnd}><span className={styles.status} data-status={drive.status}>{driveStatusLabel(drive, workspace.role)}</span><ChevronDown aria-hidden="true" /></div></summary>
     <div className={styles.detail}>
       <dl className={styles.metadata}><div><dt>Application deadline · {drive.timeZone}</dt><dd>{formattedDate(drive.applicationDeadline, drive.timeZone)}</dd></div><div><dt>Drive date · {drive.timeZone}</dt><dd>{formattedDate(drive.scheduledAt, drive.timeZone)}</dd></div><div><dt>Minimum CGPA</dt><dd>{drive.minCgpa === null ? "No minimum recorded" : `${drive.minCgpa} / 10`}</dd></div><div><dt>Graduation years</dt><dd>{drive.graduationYears.length ? drive.graduationYears.join(", ") : "All years"}</dd></div></dl>
       {drive.eligibilityNotes && <div className={styles.copy}><h4>Additional eligibility instructions</h4><p>{drive.eligibilityNotes}</p></div>}
@@ -89,6 +98,7 @@ function DriveRecord({ drive, workspace, onSaved, onAsk }: { drive: CampusDrive;
       {drive.applicationInstructions && <div className={styles.copy}><h4>How to apply</h4><p>{drive.applicationInstructions}</p></div>}
       <div className={styles.links}>{sourceUrl && <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Read original posting<ArrowUpRight aria-hidden="true" /></a>}{applyUrl && <a href={applyUrl} target="_blank" rel="noopener noreferrer">Open application page<ArrowUpRight aria-hidden="true" /></a>}</div>
       {workspace.role === "student" && <DriveTracking drive={drive} onSaved={onSaved} onAsk={onAsk} />}
+      {workspace.role === "tpo" && drive.requestedByCompany && drive.status === "draft" && <DriveRequestDecision drive={drive} onSaved={onSaved} />}
       {workspace.role === "tpo" && <details className={styles.editor}><summary>Edit this drive<ChevronDown aria-hidden="true" /></summary><DriveForm key={drive.revision} workspace={workspace} drive={drive} onSaved={onSaved} /></details>}
     </div>
   </details>;

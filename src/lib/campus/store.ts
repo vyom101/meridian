@@ -9,7 +9,7 @@ import { applications, collegeCompanyOutreach, companies, contactsAndAlumni, job
 import { DashboardError } from "../dashboard/read-model";
 import type { WorkspaceActor } from "../workspace/schemas";
 import { campusEligibility } from "./eligibility";
-import { driveCreateSchema, drivePatchSchema, outreachCreateSchema, outreachPatchSchema, outreachStages, type DriveCreate, type DrivePatch, type DriveStatus } from "./schemas";
+import { driveCreateSchema, drivePatchSchema, driveRequestSchema, outreachCreateSchema, outreachPatchSchema, outreachStages, type DriveCreate, type DrivePatch, type DriveStatus } from "./schemas";
 import type { CampusDrive, CampusRelationship, CampusWorkspace } from "./types";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -90,6 +90,22 @@ function projectDrive(drive: CampusDriveRecord, job: typeof jobs.$inferSelect, c
     revision: drive.revision, updatedAt: drive.updatedAt.toISOString(), eligibility: null, application: null };
 }
 
+async function requestableColleges(tx: Transaction) {
+  const rows = await tx.select({ name: users.collegeName, placementTeam: sql<boolean>`bool_or(${users.role} = 'tpo')` }).from(users)
+    .innerJoin(accountAccess, eq(accountAccess.userId, users.id))
+    .where(and(inArray(users.role, ["student", "tpo"]), eq(accountAccess.disabled, false), sql`trim(${users.collegeName}) <> ''`))
+    .groupBy(users.collegeName).orderBy(asc(users.collegeName)).limit(200);
+  // One entry per college even if accounts differ only in capitalisation or spacing.
+  const colleges = new Map<string, { name: string; hasPlacementTeam: boolean }>();
+  for (const row of rows) {
+    const key = row.name.trim().replace(/\s+/g, " ").toLowerCase();
+    const known = colleges.get(key);
+    if (!known) colleges.set(key, { name: row.name.trim(), hasPlacementTeam: !!row.placementTeam });
+    else if (row.placementTeam && !known.hasPlacementTeam) colleges.set(key, { name: row.name.trim(), hasPlacementTeam: true });
+  }
+  return [...colleges.values()];
+}
+
 export function createCampusStore(db: Database) {
   return {
     async readWorkspace(actor: WorkspaceActor): Promise<CampusWorkspace> {
@@ -101,7 +117,10 @@ export function createCampusStore(db: Database) {
           .innerJoin(jobs, eq(jobs.id, campusDrives.jobId)).innerJoin(companies, eq(companies.id, jobs.companyId))
           .where(and(driveScope, actor.role === "student" ? ne(campusDrives.status, "draft") : undefined))
           .orderBy(desc(campusDrives.createdAt), asc(campusDrives.id));
-        const drives = rows.map(({ drive, job, company }) => ({ ...projectDrive(drive, job, company),
+        // Drives created by a company representative are requests the college has to accept.
+        const creatorIds = [...new Set(rows.map(({ drive }) => drive.createdByUserId))];
+        const companyCreators = new Set(creatorIds.length ? (await tx.select({ id: users.id }).from(users).where(and(inArray(users.id, creatorIds), eq(users.role, "company_rep")))).map((row) => row.id) : []);
+        const drives = rows.map(({ drive, job, company }) => ({ ...projectDrive(drive, job, company), requestedByCompany: companyCreators.has(drive.createdByUserId),
           eligibility: actor.role === "student" ? campusEligibility(drive, account.user) : null }));
         if (actor.role === "student") {
           const owned = drives.length ? await tx.select({ id: applications.id, jobId: applications.jobId, stage: applications.stage }).from(applications)
@@ -122,8 +141,10 @@ export function createCampusStore(db: Database) {
         const contacts = companyIds.length ? await tx.select({ id: contactsAndAlumni.id, companyId: contactsAndAlumni.companyId, fullName: contactsAndAlumni.fullName,
           jobTitle: contactsAndAlumni.jobTitle, email: contactsAndAlumni.email, linkedinUrl: contactsAndAlumni.linkedinUrl }).from(contactsAndAlumni)
           .where(inArray(contactsAndAlumni.companyId, companyIds)).orderBy(asc(contactsAndAlumni.fullName)) : [];
+        // Colleges a company can ask for a drive: those whose students or placement team use Placement.
+        const colleges = actor.role === "company" ? await requestableColleges(tx) : undefined;
         return { role: actor.role, collegeName: college, drives, outreach: relationships.map(({ outreach, companyName }) => projectRelationship(outreach, companyName)),
-          companies: choices, contacts: contacts.flatMap((row) => row.companyId ? [{ ...row, companyId: row.companyId }] : []) };
+          companies: choices, contacts: contacts.flatMap((row) => row.companyId ? [{ ...row, companyId: row.companyId }] : []), ...(colleges ? { colleges } : {}) };
       });
     },
 
@@ -170,6 +191,49 @@ export function createCampusStore(db: Database) {
         await tx.update(jobs).set({ ...jobDetails(input), extractedAtsKeywords: null, jdEmbedding: null }).where(eq(jobs.id, row.job.id));
         await tx.update(campusDrives).set({ ...metadata(input), revision: row.drive.revision + 1, updatedAt: new Date() }).where(eq(campusDrives.id, driveId));
         return { ...result, revision: row.drive.revision + 1 };
+      });
+    },
+
+    /**
+     * A recruiter asks a college for a campus drive. It is saved as a draft drive for that college
+     * (students never see drafts) and the college–company relationship moves to "role shared".
+     * The college's placement team opens or declines it.
+     */
+    async requestDrive(actor: WorkspaceActor, value: unknown) {
+      if (actor.role !== "company") throw forbidden();
+      const input = driveRequestSchema.parse(value);
+      return db.transaction(async (tx) => {
+        const account = await readActor(tx, actor);
+        // The representative's own assigned company; a saved website domain is not required here.
+        const [company] = await tx.select().from(companies).where(eq(companies.id, account.access.companyId!)).limit(1).for("share");
+        if (!company) throw forbidden();
+        const wanted = input.collegeName.replace(/\s+/g, " ").toLowerCase();
+        const college = (await requestableColleges(tx)).find((row) => row.name.replace(/\s+/g, " ").toLowerCase() === wanted);
+        if (!college) throw new DashboardError("CAMPUS_COLLEGE", "Choose a college from the list of colleges using Placement.", 400);
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`campus:request:${company.id}:${college.name}:${input.title.toLowerCase()}`}, 0))`);
+        // Asking twice for the same role while a request is waiting changes nothing.
+        const [waiting] = await tx.select({ id: campusDrives.id, jobId: campusDrives.jobId }).from(campusDrives).innerJoin(jobs, eq(jobs.id, campusDrives.jobId))
+          .where(and(eq(jobs.companyId, company.id), eq(campusDrives.collegeName, college.name), eq(campusDrives.status, "draft"), sql`lower(${jobs.title}) = ${input.title.toLowerCase()}`)).limit(1);
+        if (waiting) return { driveId: waiting.id, jobId: waiting.jobId, duplicate: true };
+        const jobId = randomUUID(), driveId = randomUUID();
+        await tx.insert(jobs).values({ id: jobId, companyId: company.id, title: input.title, jdRawText: input.description, location: input.location, workPolicy: input.workPolicy, channel: "on_campus_tpo" });
+        await tx.insert(campusDrives).values({ id: driveId, jobId, collegeName: college.name, createdByUserId: actor.userId, status: "draft", descriptionOrigin: "provided",
+          sourceUrl: null, sourceNote: (`Requested by ${company.name} through Placement.${input.note ? ` Note: ${input.note}` : ""}`).slice(0, 500),
+          applicationUrl: input.applicationUrl, applicationInstructions: input.applicationInstructions,
+          scheduledAt: input.scheduledAt ? new Date(input.scheduledAt) : null, applicationDeadline: input.applicationDeadline ? new Date(input.applicationDeadline) : null,
+          minCgpa: input.minCgpa === null ? null : input.minCgpa.toFixed(2), graduationYears: input.graduationYears, eligibilityNotes: input.eligibilityNotes });
+        // Record it on the relationship both sides already share.
+        const line = `${company.name} requested a campus drive for ${input.title}.`;
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`campus:outreach:${college.name}:${company.id}`}, 0))`);
+        const [existing] = await tx.select().from(collegeCompanyOutreach).where(and(eq(collegeCompanyOutreach.collegeName, college.name), eq(collegeCompanyOutreach.companyId, company.id)))
+          .orderBy(asc(collegeCompanyOutreach.id)).limit(1).for("update");
+        if (!existing) await tx.insert(collegeCompanyOutreach).values({ id: randomUUID(), collegeName: college.name, companyId: company.id, primaryContactId: null, tpoStage: "jd_shared", notes: line, updatedAt: new Date() });
+        else {
+          const current = existing.tpoStage ?? "lead_discovered_in_datalake";
+          const stage = outreachStages.indexOf(current) < outreachStages.indexOf("jd_shared") ? "jd_shared" : current;
+          await tx.update(collegeCompanyOutreach).set({ tpoStage: stage, notes: [existing.notes, line].filter(Boolean).join("\n").slice(-5000), updatedAt: new Date() }).where(eq(collegeCompanyOutreach.id, existing.id));
+        }
+        return { driveId, jobId, duplicate: false };
       });
     },
 

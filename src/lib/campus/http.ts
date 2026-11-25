@@ -2,7 +2,7 @@ import { z } from "zod";
 import { DashboardError } from "../dashboard/read-model";
 import { readWorkspaceJson, workspaceErrorResponse } from "../workspace/http";
 import type { WorkspaceActor } from "../workspace/schemas";
-import { driveCreateSchema, drivePatchSchema, outreachCreateSchema, outreachPatchSchema } from "./schemas";
+import { driveCreateSchema, drivePatchSchema, driveRequestSchema, outreachCreateSchema, outreachPatchSchema } from "./schemas";
 import type { CampusStore } from "./store";
 
 export function createCampusHandlers(dependencies: { requireSession(): Promise<WorkspaceActor>; store(): CampusStore }) {
@@ -23,6 +23,7 @@ export function createCampusHandlers(dependencies: { requireSession(): Promise<W
       z.uuid().parse(id);
       return dependencies.store().updateDrive(actor, id, drivePatchSchema.parse(await readWorkspaceJson(request)));
     }),
+    postDriveRequest: (request: Request) => run(["company"], async (actor) => dependencies.store().requestDrive(actor, driveRequestSchema.parse(await readWorkspaceJson(request)))),
     postOutreach: (request: Request) => run(["tpo"], async (actor) => {
       const input = outreachCreateSchema.parse(await readWorkspaceJson(request));
       return dependencies.store().createOutreach(actor, input);

@@ -76,6 +76,7 @@ Placement is a single Next.js application with separate **Student**, **Placement
 - See a recruiter brief: new applications this week, candidates waiting over a week for a decision, candidates at the interview stage, open company postings with no applicants yet and next steps with colleges.
 - Filter and match candidates using their authorized skills and public repository evidence.
 - View relevant campus drives and relationships with colleges.
+- Ask a college for a campus drive: pick a college whose students or placement team use Placement (marked when its placement team is on Placement), describe the role and how to apply, and add eligibility, dates and a note. The request is saved as a draft drive for that college, so students don't see it, and the college–company relationship moves to "Role shared". The college's placement team sees "Requested by {company}" and can edit it, **Accept and open to students** or **Decline**; the recruiter sees it as waiting, open or declined. Asking twice for the same role while a request is waiting changes nothing.
 - Prepare supported relationship updates through the same reviewed assistant flow.
 
 Company access does not expose a student's private saved shortlist, inbox, application notes or private CV payload. Creating an outreach record does not send an email, and opening an employer application link does not submit an application.

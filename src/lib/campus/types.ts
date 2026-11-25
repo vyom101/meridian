@@ -9,6 +9,8 @@ export type CampusDrive = {
   applicationUrl: string | null; applicationInstructions: string; scheduledAt: string | null; applicationDeadline: string | null;
   timeZone: string; minCgpa: number | null; graduationYears: number[]; eligibilityNotes: string; revision: number; updatedAt: string;
   eligibility: DriveEligibility | null; application: { id: string; stage: string | null } | null;
+  /** Created by a company representative as a request; the college's placement team opens or declines it. */
+  requestedByCompany?: boolean;
 };
 export type CampusRelationship = {
   id: string; collegeName: string; companyId: string; companyName: string; primaryContactId: string | null;
@@ -18,4 +20,6 @@ export type CampusWorkspace = {
   role: "student" | "tpo" | "company"; collegeName: string; drives: CampusDrive[]; outreach: CampusRelationship[];
   companies: { id: string; name: string; domain: string | null }[];
   contacts: { id: string; companyId: string; fullName: string; jobTitle: string; email: string | null; linkedinUrl: string }[];
+  /** Company workspaces only: colleges using Placement that can be asked for a drive. */
+  colleges?: { name: string; hasPlacementTeam: boolean }[];
 };

@@ -33,3 +33,17 @@ export const outreachPatchSchema = z.strictObject({ stage: outreachStageSchema, 
 export type DriveCreate = z.infer<typeof driveCreateSchema>;
 export type DrivePatch = z.infer<typeof drivePatchSchema>;
 export type DriveStatus = z.infer<typeof driveStatusSchema>;
+
+/** A company asking a college's placement team to run a campus drive for one role. */
+export const driveRequestSchema = z.strictObject({
+  collegeName: z.string().trim().min(2).max(180),
+  title: details.title, description: details.description, location: details.location, workPolicy: details.workPolicy,
+  applicationUrl: details.applicationUrl, applicationInstructions: details.applicationInstructions,
+  scheduledAt: details.scheduledAt, applicationDeadline: details.applicationDeadline,
+  minCgpa: details.minCgpa, graduationYears: details.graduationYears, eligibilityNotes: details.eligibilityNotes,
+  note: z.string().trim().max(400).default(""),
+}).superRefine((input, context) => {
+  if (!input.applicationUrl && input.applicationInstructions.length < 10) context.addIssue({ code: "custom", path: ["applicationInstructions"], message: "Include an application URL or clear instructions for applying." });
+  if (input.applicationDeadline && input.scheduledAt && new Date(input.applicationDeadline) > new Date(input.scheduledAt)) context.addIssue({ code: "custom", path: ["applicationDeadline"], message: "The deadline must be before the drive starts." });
+});
+export type DriveRequest = z.infer<typeof driveRequestSchema>;
