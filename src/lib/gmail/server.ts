@@ -60,16 +60,25 @@ export async function acceptGmailSuggestion(studentId: string, value: unknown) {
 export async function resolveGmailReview(studentId:string,value:unknown) {
   return createGmailResolutionStore(getDb()).resolve(studentId,value);
 }
-/** Bounded scheduler entry point. No mailbox identity or email text is logged. */
-export async function syncConnectedGmailBatch() {
+/**
+ * Bounded scheduler entry point. No mailbox identity or email text is logged.
+ * The route's function limit is 300s: stop starting mailboxes once less than
+ * 60s remain, and hand each one a work budget that leaves a margin for the last
+ * AI call. Polling claims share the same persistent throttle as the dashboard.
+ */
+export async function syncConnectedGmailBatch(limitMs = 290_000) {
+  const startedAt = Date.now();
   const store = createGmailConnectionStore(getDb());
   const service = gmailConnectionService();
-  // One mailbox per scheduled request keeps worst-case AI work bounded. Polling
-  // claims share the same persistent throttle as the student's dashboard.
-  const ids = await store.due(1);
-  const result = { attempted: ids.length, checked: 0, pending: 0, failed: 0 };
+  const ids = await store.due(10);
+  const result = { attempted: 0, checked: 0, pending: 0, failed: 0 };
   for (const id of ids) {
-    try { await service.poll(id); result.checked++; }
+    const remaining = limitMs - (Date.now() - startedAt);
+    if (remaining < 60_000) break;
+    // A lone mailbox may use the whole run to catch up; several share it.
+    const timeBudgetMs = Math.max(1000, Math.min(remaining - 50_000, ids.length > 1 ? 90_000 : 240_000));
+    result.attempted++;
+    try { await service.poll(id, { timeBudgetMs }); result.checked++; }
     catch (error) {
       if (error instanceof TrackerError && ["GMAIL_BATCH_PENDING", "GMAIL_HISTORY_PENDING", "GMAIL_BUSY"].includes(error.code)) result.pending++;
       else result.failed++;

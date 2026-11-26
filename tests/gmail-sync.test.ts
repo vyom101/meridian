@@ -57,7 +57,8 @@ describe("durable Gmail incremental sync", () => {
     await expect(state.sync.process({ emailAddress: "gmail@example.com", historyId: "20" })).rejects.toMatchObject({ code: "GMAIL_BATCH_PENDING" });
     expect(state.state().cursor).toBe("10");
     await state.sync.process({ emailAddress: "gmail@example.com", historyId: "20" });
-    expect(state.processed).toEqual(["mail-1", "mail-2"]);
+    // Newest mail goes first, so the second ID is read in the first bounded run.
+    expect(state.processed).toEqual(["mail-2", "mail-1"]);
     expect(state.state().cursor).toBe("20");
   });
   it("refuses an OAuth mailbox different from the verified integration mapping", async () => {

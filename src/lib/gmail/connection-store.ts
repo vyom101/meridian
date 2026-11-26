@@ -74,7 +74,9 @@ export function createGmailConnectionStore(db: Database): GmailConnectionStore &
       await db.update(gmailMailboxes).set({ lastCheckedAt: new Date(), lastErrorCode: null }).where(eq(gmailMailboxes.studentId, studentId));
     },
     async failed(studentId, code) {
-      await db.update(gmailMailboxes).set({ lastErrorCode: safeErrors.has(code) ? code : "GMAIL_UNAVAILABLE" }).where(eq(gmailMailboxes.studentId, studentId));
+      // A batch that stopped early still read some mail, so the check time moves with it; otherwise
+      // a long catch-up looks frozen at the last fully finished check.
+      await db.update(gmailMailboxes).set({ lastErrorCode: safeErrors.has(code) ? code : "GMAIL_UNAVAILABLE", ...(code === "GMAIL_BATCH_PENDING" ? { lastCheckedAt: new Date() } : {}) }).where(eq(gmailMailboxes.studentId, studentId));
     },
     async due(limit = 5) {
       z.number().int().min(1).max(20).parse(limit);

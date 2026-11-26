@@ -8,6 +8,30 @@
   ],
   "crons": [
     {
+      "path": "/api/cron/gmail",
+      "schedule": "5 0 * * *"
+    },
+    {
+      "path": "/api/cron/gmail",
+      "schedule": "5 4 * * *"
+    },
+    {
+      "path": "/api/cron/gmail",
+      "schedule": "5 8 * * *"
+    },
+    {
+      "path": "/api/cron/gmail",
+      "schedule": "5 12 * * *"
+    },
+    {
+      "path": "/api/cron/gmail",
+      "schedule": "5 16 * * *"
+    },
+    {
+      "path": "/api/cron/gmail",
+      "schedule": "5 20 * * *"
+    },
+    {
       "path": "/api/cron/jobs",
       "schedule": "30 0 * * *"
     },

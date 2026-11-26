@@ -3,15 +3,14 @@ import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import { gmailMessageSchema, type GmailMessage } from "../../gmail/client";
 import { TrackerError } from "./errors";
-import { mayBeRecruitment } from "./excerpt";
+import { personalEvidence, sharedStages } from "./stage-evidence";
+import { classifierExcerpt, mayBeRecruitment } from "./excerpt";
 import { classificationSchema, stageUpdateSchema, type StageUpdate, type TrackerClassification, type TrackerResult } from "./schemas";
 export type TrackerModel = { classify(message: GmailMessage): Promise<unknown>; upsert(update: StageUpdate, handler: (value: unknown) => Promise<TrackerResult>): Promise<void> };
 const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
 const stageEvidence: Record<StageUpdate["new_stage"], RegExp> = {
   applied: /\b(application|applied|applying|confirmation|submitted)\b/i,
-  oa_received: /\b(assessment|hackerrank|hackerearth|mettl|unstop|codility|codesignal|imocha|amcat|take[- ]home|assignment|coding (?:test|challenge|round)|online test|aptitude test)\b/i,
-  interview_scheduled: /\b(interview|calendly|google meet|scheduling)\b/i,
-  offer_received: /\b(offer|offer letter|selection confirmation|selected|pleased to offer)\b/i,
+  ...sharedStages,
   rejected: /\b(unfortunately|not moving forward|not selected|reject(?:ed|ion)?|unsuccessful)\b/i,
 };
 function contains(text: string, term: string) {
@@ -51,6 +50,8 @@ export function createTrackerService({ model, store }: { model: TrackerModel; st
           if ([company_evidence, role_evidence, stage_evidence].some((quote) => !source.includes(normalize(quote))) || !contains(normalize(company_evidence), normalize(company_name)) || !contains(normalize(role_evidence), normalize(role_title)) || !stageEvidence[new_stage].test(stage_evidence)) {
             throw new TrackerError("UNSUPPORTED_CLASSIFICATION", "The proposed stage update is not supported by the email evidence.");
           }
+          // A final selection must speak to this student; a public "selected candidates" list does not.
+          if (new_stage === "offer_received" && !personalEvidence.test(`${state.message.subject} ${classifierExcerpt(state.message.body)}`)) throw new TrackerError("UNSUPPORTED_CLASSIFICATION", "The selection email does not address the student's own candidacy.");
           return { update: { student_id: state.studentId, company_name, role_title, new_stage, reason: `Detected ${new_stage} via Gmail on ${state.message.receivedAt.toISOString().slice(0, 10)} (message ${state.message.id}).`, gmail_thread_id: state.message.threadId } };
         })
         .addNode("stage_tool", async (state) => {

@@ -74,6 +74,26 @@ describe("persistent student Gmail consent", () => {
     await expect(store.credentials(id)).rejects.toMatchObject({ code: "GMAIL_NOT_CONNECTED" });
   });
 
+  it("moves the last-checked time when a batch stops early, but not for a real failure", async () => {
+    await connect();
+    const checkedAt = async () => (await pg.query<{ t: Date | null }>("SELECT last_checked_at AS t FROM agent_runtime.gmail_mailboxes")).rows[0].t;
+    expect(await checkedAt()).toBeNull();
+    await store.failed(id, "TRACKER_MODEL_FAILED");
+    expect(await checkedAt()).toBeNull();
+    await store.failed(id, "GMAIL_BATCH_PENDING");
+    expect(Date.now() - (await checkedAt())!.getTime()).toBeLessThan(60_000);
+    expect(await store.status(id)).toMatchObject({ lastErrorCode: "GMAIL_BATCH_PENDING" });
+  });
+
+  it("answers which Gmail IDs already have a receipt in one query", async () => {
+    await connect();
+    expect(await tracker.receiptedIds(id, [])).toEqual(new Set());
+    const lease = await tracker.claimMailbox("student@example.com", "110");
+    await tracker.apply({ studentId: id, leaseId: lease!.leaseId, messageId: "seen", threadId: "t", receivedAt: new Date(), update: null });
+    expect(await tracker.receiptedIds(id, ["seen", "unseen"])).toEqual(new Set(["seen"]));
+    expect(await tracker.receiptedIds(other, ["seen"])).toEqual(new Set());
+  });
+
   it.each(["GMAIL_AUTH_EXPIRED", "GMAIL_SCOPE_REQUIRED", "GMAIL_TOKEN_INVALID", "GMAIL_ACCOUNT_CHANGED"])("pauses %s until fresh consent without losing pending history", async (code) => {
     await connect();
     await store.failed(id, code);

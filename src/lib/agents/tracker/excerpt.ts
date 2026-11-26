@@ -16,7 +16,7 @@ export function classifierExcerpt(body: string, limit = CLASSIFIER_BODY_LIMIT) {
 }
 
 // Deliberately broad: a miss costs a tracked stage, a false hit costs one AI call.
-const recruitmentSignal = /\b(?:appl(?:y|ied|ication|icant)s?|candida(?:te|cy)|interview|assessment|hackerrank|hackerearth|mettl|unstop|codility|codesignal|imocha|amcat|aptitude|coding (?:test|round|challenge)|online test|take[- ]?home|assignment|offer|selected|shortlist(?:ed)?|unfortunately|not moving forward|regret|recruit(?:er|ment|ing)?|hiring|talent|placement|campus|drive|intern(?:ship)?|position|role|job|career|resume|cv|onboarding|joining|calendly|google meet|zoom)\b/i;
+const recruitmentSignal = /\b(?:appl(?:y|ied|ication|icant)s?|candida(?:te|cy)|interview|assessment|hackerrank|hackerearth|mettl|unstop|codility|codesignal|imocha|amcat|aptitude|coding (?:test|round|challenge)|online test|take[- ]?home|assignment|offer|selected|selection|congratulations|shortlist(?:ed)?|unfortunately|not moving forward|regret|recruit(?:er|ment|ing)?|hiring|talent|placement|campus|drive|intern(?:ship)?|position|role|job|career|resume|cv|onboarding|joining|calendly|google meet|zoom)\b/i;
 export function mayBeRecruitment(message: { subject: string; from: string; body: string }) {
   return recruitmentSignal.test(`${message.subject}\n${message.from}\n${classifierExcerpt(message.body)}`);
 }

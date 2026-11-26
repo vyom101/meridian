@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, exists, gt, ne, or, sql } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import * as schema from "../../../db/schema";
@@ -90,6 +90,12 @@ export function createTrackerStore(db: Database) {
     async hasReceipt(studentId: string, messageId: string) {
       const rows = await db.select({ id: gmailReceipts.messageId }).from(gmailReceipts).where(and(eq(gmailReceipts.studentId, studentId), eq(gmailReceipts.messageId, messageId))).limit(1);
       return rows.length === 1;
+    },
+    /** Which of these Gmail IDs already have a receipt, in one query (callers pass at most the history limit). */
+    async receiptedIds(studentId: string, messageIds: string[]) {
+      if (!messageIds.length) return new Set<string>();
+      const rows = await db.select({ id: gmailReceipts.messageId }).from(gmailReceipts).where(and(eq(gmailReceipts.studentId, studentId), inArray(gmailReceipts.messageId, messageIds)));
+      return new Set(rows.map((row) => row.id));
     },
     async apply(value: unknown, review?: { applicationId: string | null; reason: ReviewReason }): Promise<TrackerResult> {
       const event = trackerEventSchema.parse(value);

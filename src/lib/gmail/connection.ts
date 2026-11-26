@@ -27,7 +27,7 @@ export function createGmailConnectionService({ store, client, encrypt, decrypt, 
   store: GmailConnectionStore;
   client: { open(token: string): Promise<{ profileSnapshot(): Promise<{ emailAddress: string; historyId: string }> }> };
   encrypt(token: string, studentId: string): string; decrypt(token: string, studentId: string): string;
-  sync: { process(value: { emailAddress: string; historyId: string }): Promise<void> };
+  sync: { process(value: { emailAddress: string; historyId: string }, options?: { timeBudgetMs?: number }): Promise<void> };
   startWatch?(studentId: string): Promise<void>;
   pushSetupIncomplete?: boolean;
 }) {
@@ -52,7 +52,7 @@ export function createGmailConnectionService({ store, client, encrypt, decrypt, 
       if (startWatch && !pushSetupIncomplete) { try { await startWatch(account.userId); } catch { pushSetupPending = true; await store.failed(account.userId, "GMAIL_WATCH_UNAVAILABLE"); } }
       return { ...await status(account.userId), pushSetupPending };
     },
-    async poll(studentId: string) {
+    async poll(studentId: string, options?: { timeBudgetMs?: number }) {
       z.uuid().parse(studentId);
       const connection = await store.credentials(studentId);
       if (!await store.reservePoll(studentId)) return { ...await status(studentId), throttled: true };
@@ -60,7 +60,7 @@ export function createGmailConnectionService({ store, client, encrypt, decrypt, 
         const mailbox = await client.open(decrypt(connection.encryptedRefreshToken, studentId));
         const profile = await mailbox.profileSnapshot();
         if (profile.emailAddress !== connection.emailAddress) throw new TrackerError("GMAIL_ACCOUNT_CHANGED", "The saved Gmail account changed. Reconnect Gmail.");
-        await sync.process(profile);
+        await sync.process(profile, options);
         await store.checked(studentId);
         const saved = await status(studentId);
         if (startWatch && !pushSetupIncomplete && (!saved.watchExpiresAt || Date.parse(saved.watchExpiresAt) < Date.now() + 24 * 60 * 60_000)) {

@@ -115,7 +115,7 @@ describe("Gmail connection and polling boundaries", () => {
   it("polls from the saved mailbox through the existing idempotent incremental sync", async () => {
     const f = serviceFixture();
     await f.service.poll(studentId);
-    expect(f.sync).toHaveBeenCalledWith({ emailAddress: account.email, historyId: "100" });
+    expect(f.sync).toHaveBeenCalledWith({ emailAddress: account.email, historyId: "100" }, undefined);
     expect(f.store.checked).toHaveBeenCalledWith(studentId);
     f.store.reservePoll.mockResolvedValue(false);
     await f.service.poll(studentId);

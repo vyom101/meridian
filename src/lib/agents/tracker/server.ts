@@ -20,13 +20,13 @@ function gmailDependencies() {
   const clientId = required("GOOGLE_CLIENT_ID"), clientSecret = required("GOOGLE_CLIENT_SECRET"), encryptionKey = required("GMAIL_TOKEN_ENCRYPTION_KEY");
   return { store: createTrackerStore(getDb()), client: createGmailClient({ clientId, clientSecret }), decrypt: (token: string, studentId: string) => decryptGmailRefreshToken(token, studentId, encryptionKey) };
 }
-export async function processGmailPush(notification: GmailNotification): Promise<void> {
+export async function processGmailPush(notification: GmailNotification, options?: { timeBudgetMs?: number }): Promise<void> {
   const settings = readAgentModelConfig("tracker");
   const apiKey = required(settings.keyName);
   const dependencies = gmailDependencies();
   const model = createLangChainTrackerModel(createPlacementChatModel({ ...settings, apiKey }));
   const tracker = createTrackerService({ store: dependencies.store, model });
-  await createGmailSync({ ...dependencies, tracker }).process(notification);
+  await createGmailSync({ ...dependencies, tracker }).process(notification, options);
 }
 /** Trusted server code only, after saving a consented encrypted refresh token. */
 export async function startGmailWatch(studentId: string, options?: { resetHistory?: boolean }) {

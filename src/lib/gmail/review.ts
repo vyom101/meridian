@@ -3,6 +3,7 @@ import { z } from "zod";
 import { executeBoundTool } from "../ai/runtime";
 import { TrackerError } from "../agents/tracker/errors";
 import { type TrackerEvent, type TrackerResult, type StageUpdate } from "../agents/tracker/schemas";
+import { personalEvidence, sharedStages } from "../agents/tracker/stage-evidence";
 import { gmailMessageSchema, type GmailClient, type GmailMessage } from "./client";
 import { reviewDecisionSchema, reviewIdsSchema, reviewReasonSchema, type ReviewApplication, type ReviewDecision, type ReviewReason, type GmailReviewSummary } from "./review-contracts";
 import type { GmailReviewStore } from "./review-store";
@@ -11,12 +12,10 @@ import { gmailReviewContext } from "./review-context";
 export type GmailReviewModel = { review(input: { message: GmailMessage; applications: ReviewApplication[] }): Promise<unknown> };
 export const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim();
 export const includesTerm = (quote: string, term: string) => new RegExp(`(^|[^a-z0-9])${normalize(term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`, "i").test(normalize(quote));
-export const personalEvidence = /\b(your (?:application|assessment|interview|offer|candidacy)|you (?:have been|are (?:invited|selected|shortlisted)|were)|thank you for applying|we (?:would like to )?invite you|offer you)\b/i;
+export { personalEvidence };
 export const stages: Record<StageUpdate["new_stage"], RegExp> = {
   applied: /\b(thank you for applying|(?:your )?application (?:has been |was )?(?:received|submitted|confirmed)|received your application)\b/i,
-  oa_received: /\b(assessment|hackerrank|mettl|unstop|take-home|coding test|online test)\b/i,
-  interview_scheduled: /\b(interview|calendly|google meet)\b/i,
-  offer_received: /\b(offer (?:letter|of employment)|pleased to offer|job offer|offer you|selected for (?:the )?(?:role|position))\b/i,
+  ...sharedStages,
   rejected: /\b(unfortunately|not moving forward|not selected|rejected|unsuccessful)\b/i,
 };
 /** Do not use older quoted/forwarded correspondence as a new stage. */
