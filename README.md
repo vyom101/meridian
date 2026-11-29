@@ -4,7 +4,7 @@ A college placement platform that brings student applications, GitHub-backed res
 
 Meridian is a single Next.js application with separate **Student**, **Placement Officer (TPO)** and **Company** dashboards. A shared text and voice assistant runs account-scoped LangChain/LangGraph workflows, while PostgreSQL and pgvector store the application pipeline and a growing company, contact and alumni data lake.
 
-This copy is prepared for a separate GitHub repository. It is not the original hosted demo. The upstream project remains [jasondsouza27/placement](https://github.com/jasondsouza27/placement), including its live site at [placement-student-demo-jasondsouza27s-projects.vercel.app](https://placement-student-demo-jasondsouza27s-projects.vercel.app). Use your own database, Google OAuth client and provider keys. Do not point this installation at that demo’s credentials or data.
+This copy is prepared for a separate GitHub repository. It is not an existing hosted demo. Use your own database, Google OAuth client and provider keys.
 
 > This repository contains application code, migrations, fictional development fixtures and configuration templates. Production credentials, user profiles, resumes, inbox data, invitation links and the hosted data-lake contents are not included. A new database starts empty unless you explicitly seed development fixtures.
 
@@ -654,7 +654,7 @@ Review the configured providers' data policies, quotas and any enrichment redist
 
 ## Credits and licensing
 
-This repository does not include a license file from the upstream project. The application logic, schema and workflows come from [Placement by Jason Dsouza](https://github.com/jasondsouza27/placement). Meridian changes the product name, visual identity, public copy and this documentation. Keep that attribution when you share the code. Resume fonts under `public/fonts/resume/` stay under their own SIL Open Font License (`public/fonts/resume/OFL.txt`).
+This repository does not include a license file. Resume fonts under `public/fonts/resume/` stay under their own SIL Open Font License (`public/fonts/resume/OFL.txt`).
 
 Before a public deployment, replace the operator paragraph on `/privacy` with your name and contact email, register your own Google OAuth client, and issue your own API keys. The Android launcher display name is Meridian. Its package id remains `com.jasondsouza.placement`, and the Trusted Web Activity still opens the original hosted origin until you change it and supply your own signing certificate and Digital Asset Links file. Do not publish that Android package as a separate Play listing without those changes.
 
