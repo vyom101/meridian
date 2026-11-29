@@ -295,7 +295,7 @@ const CommandBarInner = forwardRef<CommandBarHandle, CommandBarProps>(function C
   const voiceStatus = voiceState === "starting" ? "Starting voice input…" : voiceState === "stopping" ? "Finishing voice input…" : "Listening. Review your draft, then send it when ready.";
 
   return (
-    <section className="command-bar" aria-label="Placement assistant">
+    <section className="command-bar" aria-label="Meridian assistant">
       <div className="command-heading">
         <div className="command-identity">
           <label htmlFor={`${id}-input`}><MessageSquareText size={19} aria-hidden="true" />What’s your next move?</label>

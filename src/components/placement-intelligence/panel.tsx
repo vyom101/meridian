@@ -17,15 +17,15 @@ export function PlacementIntelligencePanel({role,refreshKey=""}:{role:"tpo"|"com
       setLoading(true);setError("");setReport(null);
       try {
         const response=await fetch("/api/placement/intelligence",{credentials:"same-origin",cache:"no-store",signal:controller.signal});
-        const data=await response.json();if(!response.ok)throw new Error(data.error?.message??"Placement insights could not be loaded.");
+        const data=await response.json();if(!response.ok)throw new Error(data.error?.message??"Meridian insights could not be loaded.");
         const parsed=placementIntelligenceSchema.safeParse(data);if(!parsed.success||parsed.data.role!==role)throw new Error("Open your assigned workspace and retry the insights.");
         if(!controller.signal.aborted)setReport({data:parsed.data,key});
-      }catch(failure){if(!controller.signal.aborted)setError(failure instanceof Error?failure.message:"Placement insights could not be loaded.");}
+      }catch(failure){if(!controller.signal.aborted)setError(failure instanceof Error?failure.message:"Meridian insights could not be loaded.");}
       finally{if(!controller.signal.aborted)setLoading(false);}
     };void read();return()=>controller.abort();
   },[role,key]);
   return <section className="workspace-panel" id="placement-insights" aria-busy={loading}>
-    <SectionHeading title="Placement insights" description="Observed progress and practical next steps from your authorized records." action={<button className="text-action" type="button" disabled={loading} onClick={()=>setRevision((value)=>value+1)}><RefreshCw aria-hidden="true"/>{loading?"Checking…":"Refresh insights"}</button>}/>
+    <SectionHeading title="Meridian insights" description="Observed progress and practical next steps from your authorized records." action={<button className="text-action" type="button" disabled={loading} onClick={()=>setRevision((value)=>value+1)}><RefreshCw aria-hidden="true"/>{loading?"Checking…":"Refresh insights"}</button>}/>
     {loading&&!currentReport&&<p role="status" className={styles.help}>Checking saved stages, history and campus deadlines…</p>}
     {error&&<p role="alert" className="form-error">{error} Use Refresh insights to retry.</p>}
     {currentReport&&<PlacementIntelligenceResults report={currentReport}/>}

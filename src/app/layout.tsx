@@ -5,11 +5,11 @@ import "./globals.css";
 
 // Matches the page background so the Android status bar blends with the app,
 // and lets content use the full screen with safe-area padding.
-export const viewport: Viewport = { themeColor: "#EAE7DC", viewportFit: "cover", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#F4EFE6", viewportFit: "cover", width: "device-width", initialScale: 1 };
 
 export const metadata: Metadata = {
-  title: { default: "Placement — Your next big move", template: "%s | Placement" },
-  description: "Your applications, career tools and placement network, connected in one AI workspace.",
+  title: { default: "Meridian — Campus to career", template: "%s | Meridian" },
+  description: "Student applications, tailored resumes, alumni discovery and campus hiring in one workspace.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -1,15 +1,9 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUpRight, GitBranch } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { redirect } from "next/navigation";
 import { readCurrentAccount } from "@/lib/auth/server";
 import styles from "./landing.module.css";
-
-export const metadata: Metadata = {
-  // Google's public site-ownership proof belongs in the rendered homepage head.
-  verification: { google: "Ui9EHtNhLp7DfKDH7VzmpQKAoRWpWGCu3WbbUwIRdWI" },
-};
 
 const workspaces = [
   { title: "I’M A STUDENT.", action: "Create your student account", description: "Add your experience, discover real openings and keep track of every application you choose to make." },
@@ -23,7 +17,7 @@ export default async function Home() {
   try { account = await readCurrentAccount(); } catch { /* An expired or unreadable session shows the public page. */ }
   if (account) redirect(account.profileComplete ? "/dashboard/" + account.role : "/onboarding");
   return <div className={styles.page}>
-    <header className={`${styles.container} ${styles.header}`}><Link href="/" className={styles.homeLink} aria-label="Placement home"><Brand /></Link><nav className={styles.navigation} aria-label="Main navigation"><a href="#workspaces">For students</a><a href="#workspaces">For placement teams</a><a href="#workspaces">For companies</a></nav><Link href="/signin" className={styles.navAction}>Sign in<ArrowUpRight aria-hidden="true" /></Link></header>
+    <header className={`${styles.container} ${styles.header}`}><Link href="/" className={styles.homeLink} aria-label="Meridian home"><Brand /></Link><nav className={styles.navigation} aria-label="Main navigation"><a href="#workspaces">For students</a><a href="#workspaces">For placement teams</a><a href="#workspaces">For companies</a></nav><Link href="/signin" className={styles.navAction}>Sign in<ArrowUpRight aria-hidden="true" /></Link></header>
     <main id="main">
       <section className={`${styles.container} ${styles.hero}`} aria-labelledby="hero-title"><div className={styles.heroIntroduction}><h1 id="hero-title"><span>YOUR NEXT</span><span className={styles.lastLine}>BIG MOVE.<ArrowUpRight className={styles.heroArrow} aria-hidden="true" /></span></h1><div className={styles.heroCopy}><p>You bring the ambition.<br />Give your next move a place to start.</p><p className={styles.heroDescription}>Real job openings. A CV grounded in your work. One place to follow the applications that matter to you.</p><Link href="/signin" className={styles.primaryAction}>Start your account<ArrowUpRight aria-hidden="true" /></Link><p className={styles.previewNote}>Sign in with Google. Build a workspace of your own.</p></div></div>
         <div className={styles.moveBoard}><div className={styles.boardIntroduction}><h2>FIND IT.<br />FOLLOW IT.</h2><p>From a possibility to your next step.</p><ArrowRight aria-hidden="true" /></div><div className={styles.boardRecords}><div className={styles.boardTableHeading} aria-hidden="true"><span>Your next action</span><span>What you keep</span></div><ul className={styles.applicationList}>{[{ title: "Find an opening", detail: "Search real job sources by role and location.", result: "Original job & apply link" }, { title: "Make your case", detail: "Use your experience and GitHub evidence to tailor a CV.", result: "A CV for that role" }, { title: "Follow through", detail: "Record the application you submitted and its next stage.", result: "Your application history" }].map((step) => <li key={step.title}><Link href="/signin" className={styles.applicationLink}><div className={styles.applicationIdentity}><h3>{step.title}</h3><p>{step.detail}</p></div><span className={styles.applicationStage}>{step.result}</span><ArrowUpRight aria-hidden="true" /></Link></li>)}</ul><div className={styles.boardFooter}><span>Opening a job link never marks it as applied.</span><Link href="/signin">Start your workspace<ArrowRight aria-hidden="true" /></Link></div></div></div>
@@ -34,6 +28,6 @@ export default async function Home() {
       </div></section>
       <section id="workspaces" className={`${styles.container} ${styles.workspaces}`} aria-labelledby="workspaces-title"><div className={styles.workspaceIntroduction}><h2 id="workspaces-title">PICK YOUR<br />STARTING POINT.</h2><div><p>Different sides of placement.<br />A clearer shared picture.</p><p className={styles.workspaceNote}>Students can create an account. College and company access is assigned through administrator invitations.</p></div></div><div className={styles.workspaceList}>{workspaces.map((workspace) => <Link key={workspace.title} href="/signin" className={styles.workspaceLink}><h3>{workspace.title}</h3><div className={styles.workspaceDescription}><p>{workspace.description}</p><span>{workspace.action}</span></div><ArrowUpRight aria-hidden="true" /></Link>)}</div></section>
     </main>
-    <footer className={styles.footer}><div className={`${styles.container} ${styles.footerContent}`}><Link href="/" className={styles.homeLink} aria-label="Placement home"><Brand inverted /></Link><p>Make room for what comes next.</p><a href="#main">Back to top<ArrowUpRight aria-hidden="true" /></a></div><div className={`${styles.container} ${styles.footerDetails}`}><span>Your work. Your applications. Your next move.</span><Link href="/privacy">Privacy policy</Link><span>From college to career.</span></div></footer>
+    <footer className={styles.footer}><div className={`${styles.container} ${styles.footerContent}`}><Link href="/" className={styles.homeLink} aria-label="Meridian home"><Brand inverted /></Link><p>Make room for what comes next.</p><a href="#main">Back to top<ArrowUpRight aria-hidden="true" /></a></div><div className={`${styles.container} ${styles.footerDetails}`}><span>Your work. Your applications. Your next move.</span><Link href="/privacy">Privacy policy</Link><span>From college to career.</span></div></footer>
   </div>;
 }

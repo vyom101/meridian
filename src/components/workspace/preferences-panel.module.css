@@ -7,7 +7,7 @@
 .group { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 4px 12px; align-items: start; }
 .group dt { padding-top: 6px; color: var(--quiet); font-size: 12px; font-weight: 650; }
 .group dd { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
-.chip { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 4px 0 12px; border-radius: 999px; background: color-mix(in srgb, var(--lime, #d5f45b) 45%, transparent); font-size: 13px; font-weight: 600; }
+.chip { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 4px 0 12px; border-radius: 999px; background: color-mix(in srgb, var(--lime, #F0B429) 45%, transparent); font-size: 13px; font-weight: 600; }
 .chip:not(:has(button)) { padding-right: 12px; }
 .avoid { background: #f1dcd3; }
 .chip button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 999px; }

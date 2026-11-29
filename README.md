@@ -1,12 +1,10 @@
-# Placement
+# Meridian
 
 A college placement platform that brings student applications, GitHub-backed resumes, alumni discovery, campus hiring and company recruiting into one workspace.
 
-Placement is a single Next.js application with separate **Student**, **Placement Officer (TPO)** and **Company** dashboards. A shared text and voice assistant runs account-scoped LangChain/LangGraph workflows, while PostgreSQL and pgvector store the application pipeline and a growing company, contact and alumni data lake.
+Meridian is a single Next.js application with separate **Student**, **Placement Officer (TPO)** and **Company** dashboards. A shared text and voice assistant runs account-scoped LangChain/LangGraph workflows, while PostgreSQL and pgvector store the application pipeline and a growing company, contact and alumni data lake.
 
-**Live application:** [Open Placement](https://placement-student-demo-jasondsouza27s-projects.vercel.app)
-
-**Repository:** [jasondsouza27/placement](https://github.com/jasondsouza27/placement)
+This copy is prepared for a separate GitHub repository. It is not the original hosted demo. The upstream project remains [jasondsouza27/placement](https://github.com/jasondsouza27/placement), including its live site at [placement-student-demo-jasondsouza27s-projects.vercel.app](https://placement-student-demo-jasondsouza27s-projects.vercel.app). Use your own database, Google OAuth client and provider keys. Do not point this installation at that demo’s credentials or data.
 
 > This repository contains application code, migrations, fictional development fixtures and configuration templates. Production credentials, user profiles, resumes, inbox data, invitation links and the hosted data-lake contents are not included. A new database starts empty unless you explicitly seed development fixtures.
 
@@ -76,7 +74,7 @@ Placement is a single Next.js application with separate **Student**, **Placement
 - See a recruiter brief: new applications this week, candidates waiting over a week for a decision, candidates at the interview stage, open company postings with no applicants yet and next steps with colleges.
 - Filter and match candidates using their authorized skills and public repository evidence.
 - View relevant campus drives and relationships with colleges.
-- Ask a college for a campus drive: pick a college whose students or placement team use Placement (marked when its placement team is on Placement), describe the role and how to apply, and add eligibility, dates and a note. The request is saved as a draft drive for that college, so students don't see it, and the college–company relationship moves to "Role shared". The college's placement team sees "Requested by {company}" and can edit it, **Accept and open to students** or **Decline**; the recruiter sees it as waiting, open or declined. Asking twice for the same role while a request is waiting changes nothing.
+- Ask a college for a campus drive: pick a college whose students or placement team use Meridian (marked when its placement team is on Meridian), describe the role and how to apply, and add eligibility, dates and a note. The request is saved as a draft drive for that college, so students don't see it, and the college–company relationship moves to "Role shared". The college's placement team sees "Requested by {company}" and can edit it, **Accept and open to students** or **Decline**; the recruiter sees it as waiting, open or declined. Asking twice for the same role while a request is waiting changes nothing.
 - Prepare supported relationship updates through the same reviewed assistant flow.
 
 Company access does not expose a student's private saved shortlist, inbox, application notes or private CV payload. Creating an outreach record does not send an email, and opening an employer application link does not submit an application.
@@ -160,11 +158,13 @@ Package versions are pinned in [package.json](package.json) and [package-lock.js
 ### 2. Clone and install
 
 ```sh
-git clone https://github.com/jasondsouza27/placement.git
-cd placement
+git clone https://github.com/YOUR_GITHUB_USER/meridian.git
+cd meridian
 npm ci
 cp .env.example .env.local
 ```
+
+Replace `YOUR_GITHUB_USER` with the GitHub account that owns this copy. The checked-in `.env.example` lists every server setting. Copy it to `.env.local` and fill your own values. Never commit `.env`, `.env.local`, keystores or service-account files. Those paths are already ignored.
 
 `cp` also works as an alias in Windows PowerShell. Alternatively use `Copy-Item .env.example .env.local`.
 
@@ -593,7 +593,7 @@ The included [vercel.json](vercel.json) configures Next.js, the `sin1` region, a
 
 Semantic model initialization needs outbound access to the pinned public model assets and a writable temporary directory. Cold starts, hosting memory/CPU, database storage and service allowances still apply.
 
-The current live application is linked at the top of this README. Pushing source code does not provision credentials, transfer its production database or automatically configure your Google project.
+Pushing source code does not provision credentials, transfer a production database or automatically configure your Google project. Set `APP_URL` to the hostname you actually deploy.
 
 ## Privacy and security
 
@@ -652,4 +652,24 @@ Review the configured providers' data policies, quotas and any enrichment redist
 | [Browser capture](docs/browser-capture.md) | Extension pairing, reviewed capture and revocation |
 | [Design system](DESIGN.md) | Typography, palette, layout and interface conventions |
 
-Maintained by [Jason Dsouza](https://github.com/jasondsouza27).
+## Credits and licensing
+
+This repository does not include a license file from the upstream project. The application logic, schema and workflows come from [Placement by Jason Dsouza](https://github.com/jasondsouza27/placement). Meridian changes the product name, visual identity, public copy and this documentation. Keep that attribution when you share the code. Resume fonts under `public/fonts/resume/` stay under their own SIL Open Font License (`public/fonts/resume/OFL.txt`).
+
+Before a public deployment, replace the operator paragraph on `/privacy` with your name and contact email, register your own Google OAuth client, and issue your own API keys. The Android launcher display name is Meridian. Its package id remains `com.jasondsouza.placement`, and the Trusted Web Activity still opens the original hosted origin until you change it and supply your own signing certificate and Digital Asset Links file. Do not publish that Android package as a separate Play listing without those changes.
+
+## Credentials you must obtain
+
+| Variable | Where to get it |
+| --- | --- |
+| `DATABASE_URL` | Your own PostgreSQL with the `vector` extension (local Docker, Neon or Supabase). The example URL is only for the local compose database. |
+| `DASHBOARD_SESSION_SECRET` | Generate locally: `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | A Google Cloud OAuth web client you create. Authorized redirect URI must be `APP_URL` + `/api/auth/callback`. |
+| `GMAIL_TOKEN_ENCRYPTION_KEY` | Your own Base64-encoded 32-byte key, only if you enable Gmail tracking. |
+| `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, optional `OPENAI_API_KEY` | Accounts on those providers. The app calls the provider named by `AI_*_PROVIDER`. |
+| `GITHUB_TOKEN` | Optional GitHub personal access token for higher public REST rate limits. Private repositories are not fetched. |
+| `SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `JOOBLE_API_KEY`, `SERPAPI_API_KEY` | Optional discovery providers. Jooble keys are country-specific (`JOOBLE_API_COUNTRY`). |
+| `CRON_SECRET` and `GMAIL_PUBSUB_*` | Optional, only for scheduled or push Gmail sync on infrastructure you control. |
+| `ADMIN_EMAILS` | Google addresses allowed to open `/admin`. |
+
+No API key is stored in the repository. `.env.example` ships with empty secrets.

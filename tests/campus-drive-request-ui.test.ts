@@ -8,16 +8,16 @@ import type { CampusDrive, CampusWorkspace } from "../src/lib/campus/types";
 const workspace = (colleges: CampusWorkspace["colleges"]): CampusWorkspace => ({ role: "company", collegeName: "", drives: [], outreach: [], companies: [], contacts: [], colleges });
 const onSaved = async () => undefined;
 
-it("lets a recruiter pick a college, marking whether its placement team is on Placement", () => {
+it("lets a recruiter pick a college, marking whether its placement team is on Meridian", () => {
   const html = renderToStaticMarkup(h(DriveRequestForm, { workspace: workspace([{ name: "Example College", hasPlacementTeam: true }, { name: "Other College", hasPlacementTeam: false }]), onSaved }));
-  expect(html).toContain("Example College · placement team on Placement");
-  expect(html).toContain("Other College · placement team not on Placement yet");
+  expect(html).toContain("Example College · placement team on Meridian");
+  expect(html).toContain("Other College · placement team not on Meridian yet");
   expect(html).toContain("Nothing is shown to students until they do");
   expect(html).toContain("Send request");
 });
 
 it("explains when no college can be asked yet", () => {
-  expect(renderToStaticMarkup(h(DriveRequestForm, { workspace: workspace([]), onSaved }))).toContain("No colleges use Placement yet");
+  expect(renderToStaticMarkup(h(DriveRequestForm, { workspace: workspace([]), onSaved }))).toContain("No colleges use Meridian yet");
 });
 
 it("gives the placement team accept and decline buttons for a request", () => {

@@ -13,7 +13,7 @@ export default async function AdminPage() {
   // Non-admins get an ordinary "not found": the page doesn't advertise itself.
   if (!admin) notFound();
   return <div className="account-page">
-    <header className="account-masthead"><Link href="/" aria-label="Placement home"><Brand /></Link><Link className="text-action" href={`/dashboard/${account.role}`}>Back to your workspace</Link></header>
+    <header className="account-masthead"><Link href="/" aria-label="Meridian home"><Brand /></Link><Link className="text-action" href={`/dashboard/${account.role}`}>Back to your workspace</Link></header>
     <main id="main"><InvitationManager defaultCollege={account.collegeName} /></main>
   </div>;
 }

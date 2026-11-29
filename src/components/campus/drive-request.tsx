@@ -33,17 +33,17 @@ export function DriveRequestForm({ workspace, onSaved }: { workspace: CampusWork
       const result = await workspaceRequest("/api/campus/requests", "POST", body);
       const college = colleges.find((row) => row.name === body.collegeName);
       setMessage(result.duplicate ? "You already asked this college for this role; the request is still waiting."
-        : `Request sent to ${body.collegeName}.${college && !college.hasPlacementTeam ? " Their placement team isn't on Placement yet, so it will wait until they join." : " Their placement team will see it in their campus drives."}`);
+        : `Request sent to ${body.collegeName}.${college && !college.hasPlacementTeam ? " Their placement team isn't on Meridian yet, so it will wait until they join." : " Their placement team will see it in their campus drives."}`);
       if (!result.duplicate) { form.reset(); setDeadline(""); setScheduled(""); }
       await onSaved();
     } catch (failure) { setError(errorText(failure)); }
     finally { setPending(false); }
   }
-  if (!colleges.length) return <p className="form-help">No colleges use Placement yet. Once students or a placement team from a college join, you can ask them for a drive here.</p>;
+  if (!colleges.length) return <p className="form-help">No colleges use Meridian yet. Once students or a placement team from a college join, you can ask them for a drive here.</p>;
   return <form className={styles.form} onSubmit={submit} aria-busy={pending}>
     <p className="form-help">The college&apos;s placement team reviews your request and decides whether to open it to their students. Nothing is shown to students until they do. Times are in Asia/Kolkata.</p>
     <fieldset className="form-grid" disabled={pending}><legend className="sr-only">Campus drive request</legend>
-      <label className="form-wide">College<select name="collegeName" required defaultValue=""><option value="" disabled>Choose a college</option>{colleges.map((college) => <option key={college.name} value={college.name}>{college.name}{college.hasPlacementTeam ? " · placement team on Placement" : " · placement team not on Placement yet"}</option>)}</select></label>
+      <label className="form-wide">College<select name="collegeName" required defaultValue=""><option value="" disabled>Choose a college</option>{colleges.map((college) => <option key={college.name} value={college.name}>{college.name}{college.hasPlacementTeam ? " · placement team on Meridian" : " · placement team not on Meridian yet"}</option>)}</select></label>
       <label>Role title<input name="title" required minLength={2} maxLength={200} /></label>
       <label>Location <span>Optional for remote work</span><input name="location" maxLength={200} /></label>
       <label>Work policy<select name="workPolicy" defaultValue=""><option value="">Not stated</option><option value="onsite">On-site</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option></select></label>

@@ -136,7 +136,7 @@ export function DashboardShell({ snapshot, application }: { snapshot: DashboardS
   return <div className="dashboard-app" data-workspace={snapshot.role}>
     {menuOpen && <button className="sidebar-backdrop" tabIndex={-1} aria-hidden="true" onClick={() => setMenuOpen(false)} />}
     <aside ref={navigation} className="dashboard-sidebar" data-open={menuOpen} id="workspace-navigation" role={menuOpen ? "dialog" : undefined} aria-modal={menuOpen || undefined} aria-label={menuOpen ? "Workspace navigation" : undefined}>
-      <div className="sidebar-brand"><Link href="/" aria-label="Placement home"><Brand inverted /></Link><button ref={closeButton} type="button" className="sidebar-close" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X aria-hidden="true" /></button></div>
+      <div className="sidebar-brand"><Link href="/" aria-label="Meridian home"><Brand inverted /></Link><button ref={closeButton} type="button" className="sidebar-close" aria-label="Close navigation" onClick={() => setMenuOpen(false)}><X aria-hidden="true" /></button></div>
       <div className="sidebar-workspace"><span>{workspace.label}</span></div>
       <nav className="sidebar-links" aria-label="Workspace sections">{drawerLinks}</nav>
       <div className="sidebar-bottom">
@@ -149,7 +149,7 @@ export function DashboardShell({ snapshot, application }: { snapshot: DashboardS
     </aside>
     <div className="dashboard-body" inert={menuOpen}>
       <header className="dashboard-topbar">
-        <div className="topbar-location"><Link href="/" aria-label="Placement home"><Brand /></Link><span className="masthead-divider" /><span className="masthead-context">{workspace.shortLabel}<br /><strong>{snapshot.viewer.collegeName}</strong></span></div>
+        <div className="topbar-location"><Link href="/" aria-label="Meridian home"><Brand /></Link><span className="masthead-divider" /><span className="masthead-context">{workspace.shortLabel}<br /><strong>{snapshot.viewer.collegeName}</strong></span></div>
         <div className="topbar-controls"><span className="workspace-mode" data-mode={snapshot.mode}>{snapshot.mode === "demo" ? "Fictional preview" : "Your workspace"}</span>{snapshot.mode === "demo" && <label className="workspace-switcher"><span className="sr-only">Preview workspace as</span><select value={snapshot.role} onChange={(event) => router.push("/dashboard/" + (event.target.value as DashboardRole))}><option value="student">Student view</option><option value="tpo">Placement team</option><option value="company">Company view</option></select></label>}<span className="topbar-person"><Avatar name={snapshot.viewer.fullName} small /><span>{snapshot.viewer.fullName.split(" ")[0]}</span></span>{snapshot.mode === "live" && <div className="account-actions">{snapshot.viewer.isAdmin && <Link href="/admin">Invite people</Link>}{snapshot.role === "student" && <Link href="/onboarding">Edit profile</Link>}<form action="/api/auth/logout" method="post"><button type="submit">Sign out</button></form></div>}<button ref={menuButton} type="button" className="mobile-menu" aria-label="Open navigation" aria-expanded={menuOpen} aria-controls="workspace-navigation" onClick={() => setMenuOpen(true)}><Menu aria-hidden="true" /></button></div>
       </header>
       <div className="workspace-nav"><nav aria-label="Workspace sections">{navigationLinks}</nav><button type="button" onClick={() => ask("What can I ask you to help with?")}><CircleHelp aria-hidden="true" />Workspace help</button></div>
@@ -158,7 +158,7 @@ export function DashboardShell({ snapshot, application }: { snapshot: DashboardS
         {!application && <DailyBrief digest={snapshot.digest} mode={snapshot.mode} onAsk={ask} />}</PhoneTab>
         {application ? <ApplicationWorkspace key={application.id} application={application} onAsk={ask} refreshToken={commandRevision} /> : snapshot.role === "student" ? <StudentView snapshot={snapshot} onAsk={ask} /> : snapshot.role === "tpo" ? <TpoView snapshot={snapshot} onAsk={ask} /> : <CompanyView snapshot={snapshot} onAsk={ask} />}
         {snapshot.mode === "live" && snapshot.role === "student" && !application && <PhoneTab tab="applications"><GmailConnectionPanel applications={snapshot.applications}/><BrowserCapturePanel /></PhoneTab>}
-        <footer className="workspace-footer"><Link href="/" aria-label="Placement home"><Brand /></Link><p>{snapshot.mode === "demo" ? "An example of what comes next. All people, companies and activity shown here are fictional." : "Your applications, tools and connections. One clearer view."}</p></footer>
+        <footer className="workspace-footer"><Link href="/" aria-label="Meridian home"><Brand /></Link><p>{snapshot.mode === "demo" ? "An example of what comes next. All people, companies and activity shown here are fictional." : "Your applications, tools and connections. One clearer view."}</p></footer>
       </main></PhoneTabContext.Provider>
       <nav className="mobile-tabbar" aria-label="Quick navigation">{tabLinks}<button type="button" onClick={focusAssistant}><Sparkles aria-hidden="true" /><span>Ask AI</span></button></nav>
     </div>

@@ -188,7 +188,7 @@ export function queryDashboardSnapshot(snapshot: DashboardSnapshot, intent: Dash
   }
   if (intent.action === "outreach") return result("outreach", "College relationships", snapshot.outreach.filter((row) => (!intent.outreachStage || row.stage === intent.outreachStage) && matchesCompany(row.companyName)).map((row) => ({ id: row.id, title: row.companyName, subtitle: row.collegeName, detail: `${label(row.stage)} · ${row.contactName ?? "Contact not recorded"}`, badge: label(row.stage) })));
   if (intent.action === "help") return { kind: "help", title: "Ask about your dashboard", message: "Try applications by stage, roles by location and technology, alumni contacts, or a CV for a selected role.", mode: snapshot.mode, items: [] };
-  return result("summary", "Placement overview", stages.map((stage) => ({ id: stage, title: label(stage), subtitle: (() => { const count = snapshot.applications.filter((row) => row.stage === stage).length; return `${count} application${count === 1 ? "" : "s"}`; })(), detail: snapshot.role === "student" ? "Your saved pipeline" : snapshot.role === "tpo" ? "Your college cohort" : "Applicants to your company" })));
+  return result("summary", "Meridian overview", stages.map((stage) => ({ id: stage, title: label(stage), subtitle: (() => { const count = snapshot.applications.filter((row) => row.stage === stage).length; return `${count} application${count === 1 ? "" : "s"}`; })(), detail: snapshot.role === "student" ? "Your saved pipeline" : snapshot.role === "tpo" ? "Your college cohort" : "Applicants to your company" })));
 }
 
 export function createDashboardCommandService(dependencies: CommandDependencies) {

@@ -91,7 +91,7 @@ export function InvitationManager({ defaultCollege }: { defaultCollege: string }
           <label>College<span>Must match the college name students have on their profiles.</span><input name="college" required maxLength={180} defaultValue={defaultCollege} /></label>
           <label>Link works for<select name="hours" defaultValue="72"><option value="24">1 day</option><option value="72">3 days</option><option value="168">7 days</option></select></label>
           {role === "company" && <div className={`form-wide ${styles.companyPicker}`}>
-            <label>Company<span>Search companies already in Placement by name or website.</span><input value={companyQuery} onChange={(event) => { setCompanyQuery(event.target.value); setCompany(null); }} placeholder="Start typing a company name" autoComplete="off" /></label>
+            <label>Company<span>Search companies already in Meridian by name or website.</span><input value={companyQuery} onChange={(event) => { setCompanyQuery(event.target.value); setCompany(null); }} placeholder="Start typing a company name" autoComplete="off" /></label>
             {company && <p className="form-success">Representing {company.name}{company.domain ? ` (${company.domain})` : ""}</p>}
             {!company && companies.length > 0 && <ul className={styles.companyList} aria-label="Matching companies">{companies.map((item) => <li key={item.id}><button type="button" onClick={() => { setCompany(item); setCompanyQuery(item.name); }}>{item.name}{item.domain && <span>{item.domain}</span>}</button></li>)}</ul>}
           </div>}

@@ -10,5 +10,5 @@ export default async function OnboardingPage() {
   const account = await readCurrentAccount();
   if (!account) redirect("/signin");
   if (account.role !== "student") redirect("/dashboard/" + account.role);
-  return <div className="account-page"><header className="account-masthead"><Link href="/" aria-label="Placement home"><Brand /></Link><form action="/api/auth/logout" method="post"><button className="text-action" type="submit">Sign out</button></form></header><main id="main" className="profile-editor-page"><div className="profile-editor-intro"><h1>YOUR STORY.<br />IN YOUR WORDS.</h1><p>Add the evidence behind your next move. Your profile gives the resume agent real experience to work with.</p></div><ProfileEditor /></main></div>;
+  return <div className="account-page"><header className="account-masthead"><Link href="/" aria-label="Meridian home"><Brand /></Link><form action="/api/auth/logout" method="post"><button className="text-action" type="submit">Sign out</button></form></header><main id="main" className="profile-editor-page"><div className="profile-editor-intro"><h1>YOUR STORY.<br />IN YOUR WORDS.</h1><p>Add the evidence behind your next move. Your profile gives the resume agent real experience to work with.</p></div><ProfileEditor /></main></div>;
 }
